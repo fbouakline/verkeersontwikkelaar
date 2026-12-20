@@ -1,0 +1,2085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D game · grass + road + sound effects</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body { background: #1a2e1a; min-height: 100vh; display: flex; justify-content: center; align-items: center; font-family: system-ui, 'Segoe UI', Roboto, sans-serif; flex-direction: column; gap: 14px; }
+        .game-container { background: #2d4a2d; padding: 20px; border-radius: 24px; box-shadow: 0 20px 30px rgba(0, 0, 0, 0.6); position: relative; }
+        canvas { display: block; margin: 0 auto; border-radius: 16px; box-shadow: inset 0 0 10px #0f1a0f, 0 10px 15px -5px #0a100a; cursor: pointer; }
+        .info { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; color: #cbffcb; font-weight: 500; text-shadow: 0 2px 3px #0a1f0a; letter-spacing: 0.5px; padding: 0 6px; gap: 10px; flex-wrap: wrap; }
+        .badge { background: #2f5a2f; padding: 6px 16px; border-radius: 40px; display: inline-flex; align-items: center; gap: 8px; box-shadow: inset 0 -2px 0 #1e3a1e, 0 4px 8px #0b130b; font-size: 0.9rem; }
+        kbd { background: #1e2e1e; border-radius: 8px; padding: 4px 10px; font-weight: 600; color: #d4ffd4; border: 1px solid #568856; box-shadow: 0 2px 0 #0e1a0e; font-size: 0.9rem; }
+        .popup { position: absolute; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 2px, transparent 2px, transparent 6px), linear-gradient(180deg, #4e4e4e 0%, #5a5a5a 45%, #4e4e4e 100%); border-top: 4px solid #e8e8e8; border-bottom: 4px solid #e8e8e8; border-left: 4px solid #d8d8d8; border-right: 4px solid #d8d8d8; border-radius: 10px; padding: 16px 18px 14px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.8), inset 0 0 0 1px #3a3a3a, inset 0 8px 18px rgba(0, 0, 0, 0.45); color: #f2f2f2; font-size: 0.95rem; font-weight: 500; display: flex; flex-direction: column; gap: 12px; align-items: stretch; min-width: 300px; max-width: 460px; z-index: 100; pointer-events: auto; animation: popIn 0.14s ease-out; overflow: hidden; }
+        .popup::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 5px; transform: translateY(-50%); background: repeating-linear-gradient(90deg, #e8c84a 0px, #e8c84a 26px, transparent 26px, transparent 48px); opacity: 0.55; pointer-events: none; z-index: 0; }
+        @keyframes popIn { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .popup > * { position: relative; z-index: 1; }
+        .popup .popup-title { font-weight: 800; font-size: 1rem; letter-spacing: 0.6px; color: #ffffff; display: flex; align-items: center; gap: 10px; text-transform: uppercase; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7); }
+        .popup .popup-dot { width: 22px; height: 22px; border-radius: 50%; background: #e8c84a; border: 3px solid #1a1a1a; box-shadow: 0 0 0 2px #e8c84a, 0 2px 6px rgba(0,0,0,0.6); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; color: #1a1a1a; flex-shrink: 0; line-height: 1; }
+        .popup button { background: linear-gradient(180deg, #f0c94a 0%, #d9ac2e 100%); border: 2px solid #1a1a1a; border-radius: 8px; padding: 11px 14px; font-family: inherit; font-weight: 800; font-size: 0.88rem; color: #1a1a1a; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.25), 0 4px 10px rgba(0,0,0,0.55); transition: background 0.15s, transform 0.1s; letter-spacing: 0.3px; text-align: center; line-height: 1.35; }
+        .popup button:hover { background: linear-gradient(180deg, #ffd95a 0%, #e6b93a 100%); }
+        .popup button:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(0,0,0,0.25), 0 1px 4px rgba(0,0,0,0.55); }
+        .popup .popup-close { background: rgba(20, 20, 20, 0.55); border: 1px solid #888; box-shadow: none; color: #d8d8d8; font-size: 0.78rem; padding: 5px 10px; align-self: flex-end; margin-top: -4px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        .popup .popup-close:hover { background: rgba(60, 60, 60, 0.85); color: #ffffff; }
+        .popup .popup-close:active { transform: none; box-shadow: none; }
+
+        .quote-block { max-width: 800px; width: 100%; text-align: center; color: #cbffcb; font-family: Georgia, 'Times New Roman', serif; padding: 0 16px; text-shadow: 0 2px 3px #0a1f0a; }
+        .quote-block .quote-text { font-size: 1.05rem; font-style: italic; letter-spacing: 0.3px; line-height: 1.5; }
+        .quote-block .quote-attribution { display: block; margin-top: 6px; font-size: 0.85rem; font-style: normal; color: #9fdc9f; letter-spacing: 0.5px; }
+    </style>
+</head>
+<body>
+<div class="game-container" id="gameContainer">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <div class="info">
+        <div class="badge">grass</div>
+        <div class="badge">click for options</div>
+        <div class="badge"><kbd>←↑↓→</kbd> pan view</div>
+        <div class="badge" id="musicBadge" title="Toggle driveway music">🎵 music: on</div>
+    </div>
+</div>
+
+<div class="quote-block">
+    <span class="quote-text">“The world is the totality of facts, not of things.”</span>
+    <span class="quote-attribution">— Ludwig Wittgenstein, <em>Tractatus Logico-Philosophicus</em></span>
+</div>
+
+<script>
+    (function(){
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('gameContainer');
+
+        // ============================================================
+        //  SOUND ENGINE (Web Audio API)
+        // ============================================================
+        let audioCtx = null;
+        let soundEnabled = true;
+
+        function ensureAudio() {
+            if (!audioCtx) {
+                try {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                } catch (e) {
+                    soundEnabled = false;
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playNoise(duration, volume, filterFreq) {
+            if (!soundEnabled) return;
+            ensureAudio();
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const bufferSize = audioCtx.sampleRate * duration;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1);
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = filterFreq || 1000;
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(volume, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start(now);
+            noise.stop(now + duration);
+        }
+
+        function playTone(freq, duration, volume, type) {
+            if (!soundEnabled) return;
+            ensureAudio();
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type || 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(volume, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+        }
+
+        function playSweep(freqStart, freqEnd, duration, volume, type) {
+            if (!soundEnabled) return;
+            ensureAudio();
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type || 'sawtooth';
+            osc.frequency.setValueAtTime(freqStart, now);
+            osc.frequency.exponentialRampToValueAtTime(freqEnd, now + duration);
+            gain.gain.setValueAtTime(volume, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+        }
+
+        // ---- Named sound effects ----
+        function sfxCrash() {
+            playNoise(0.4, 0.5, 800);
+            playNoise(0.15, 0.4, 2500);
+            playSweep(120, 40, 0.3, 0.35, 'sine');
+        }
+
+        function sfxBigCrash() {
+            playNoise(0.6, 0.6, 600);
+            playNoise(0.25, 0.5, 3000);
+            playSweep(100, 30, 0.5, 0.4, 'sine');
+            setTimeout(() => { playNoise(0.3, 0.3, 1200); }, 120);
+        }
+
+        function sfxTurn() {
+            playSweep(900, 1400, 0.25, 0.12, 'sawtooth');
+            playSweep(1400, 800, 0.25, 0.08, 'sawtooth');
+        }
+
+        function sfxRoadAdd() {
+            playTone(523.25, 0.15, 0.15, 'sine');
+            setTimeout(() => playTone(659.25, 0.15, 0.15, 'sine'), 100);
+            setTimeout(() => playTone(783.99, 0.25, 0.15, 'sine'), 200);
+        }
+
+        function sfxIntersectionAdd() {
+            playTone(392.00, 0.15, 0.15, 'sine');
+            setTimeout(() => playTone(523.25, 0.15, 0.15, 'sine'), 100);
+            setTimeout(() => playTone(659.25, 0.25, 0.15, 'sine'), 200);
+        }
+
+        function sfxGiveWayMessage() {
+            playTone(880, 0.12, 0.15, 'square');
+            setTimeout(() => playTone(880, 0.12, 0.15, 'square'), 180);
+            setTimeout(() => playTone(660, 0.3, 0.12, 'square'), 360);
+        }
+
+        function sfxCarPass() {
+            playSweep(400, 200, 0.2, 0.08, 'sine');
+        }
+
+        function sfxPopup() {
+            playTone(660, 0.05, 0.06, 'sine');
+        }
+
+        // ============================================================
+        //  DRIVEWAY-THEMED BACKGROUND MUSIC
+        // ============================================================
+        let musicEnabled = true;
+        let musicActive = false;
+        let musicScheduler = null;
+        let musicNextTime = 0;
+        let musicBar = 0;
+        let musicBeat = 0;
+
+        const MUSIC_BPM = 88;
+        const MUSIC_BEAT = 60 / MUSIC_BPM;
+        const MUSIC_BEATS_PER_BAR = 4;
+        const MUSIC_BAR = MUSIC_BEAT * MUSIC_BEATS_PER_BAR;
+        const MUSIC_LOOKAHEAD = 1.0;
+
+        const PROGRESSION = [
+            { name: 'C',  root: 65.41,  chord: [130.81, 164.81, 196.00] },
+            { name: 'G',  root: 98.00,  chord: [196.00, 246.94, 293.66] },
+            { name: 'Am', root: 55.00,  chord: [220.00, 261.63, 329.63] },
+            { name: 'F',  root: 43.65,  chord: [174.61, 220.00, 261.63] },
+        ];
+
+        const MELODY = [
+            [{ semi: 0, beat: 0, dur: 2 }, { semi: 7, beat: 2, dur: 1 }, { semi: 9, beat: 3, dur: 1 }],
+            [{ semi: 0, beat: 0, dur: 2 }, { semi: 5, beat: 2, dur: 1 }, { semi: 7, beat: 3, dur: 1 }],
+            [{ semi: 0, beat: 0, dur: 2 }, { semi: 3, beat: 2, dur: 1 }, { semi: 5, beat: 3, dur: 1 }],
+            [{ semi: 0, beat: 0, dur: 2 }, { semi: 5, beat: 2, dur: 1 }, { semi: 7, beat: 3, dur: 1 }],
+        ];
+
+        function scheduleNote(freq, durationSec, volume, type, when) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type || 'sine';
+            osc.frequency.setValueAtTime(freq, when);
+            gain.gain.setValueAtTime(volume, when);
+            gain.gain.exponentialRampToValueAtTime(0.001, when + durationSec);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(when);
+            osc.stop(when + durationSec + 0.05);
+        }
+
+        function playKick(when) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(150, when);
+            osc.frequency.exponentialRampToValueAtTime(45, when + 0.16);
+            gain.gain.setValueAtTime(0.13, when);
+            gain.gain.exponentialRampToValueAtTime(0.001, when + 0.16);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(when);
+            osc.stop(when + 0.16);
+        }
+
+        function playHat(when) {
+            if (!audioCtx) return;
+            const bufferSize = audioCtx.sampleRate * 0.04;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'highpass';
+            filter.frequency.value = 7000;
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.035, when);
+            gain.gain.exponentialRampToValueAtTime(0.001, when + 0.04);
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start(when);
+            noise.stop(when + 0.04);
+        }
+
+        function playMusicEventsAt(when) {
+            const chord = PROGRESSION[musicBar];
+            const beat = musicBeat;
+            if (beat === 0 || beat === 2) {
+                const bassFreq = beat === 0 ? chord.root : chord.root * 1.5;
+                scheduleNote(bassFreq, MUSIC_BEAT * 0.9, 0.15, 'triangle', when);
+            }
+            if (beat === 0) {
+                chord.chord.forEach((f, i) => {
+                    scheduleNote(f * (i === 1 ? 1.003 : 1), MUSIC_BAR * 0.95, 0.055, 'sine', when);
+                });
+            }
+            MELODY[musicBar].forEach((m) => {
+                if (m.beat === beat) {
+                    const freq = chord.root * 4 * Math.pow(2, m.semi / 12);
+                    scheduleNote(freq, MUSIC_BEAT * m.dur * 0.9, 0.05, 'triangle', when);
+                }
+            });
+            if (beat === 0) playKick(when);
+            if (beat === 1 || beat === 3) playHat(when);
+        }
+
+        function advanceMusic() {
+            musicBeat++;
+            if (musicBeat >= MUSIC_BEATS_PER_BAR) {
+                musicBeat = 0;
+                musicBar = (musicBar + 1) % PROGRESSION.length;
+            }
+            musicNextTime += MUSIC_BEAT;
+        }
+
+        function startMusic() {
+            if (musicActive) return;
+            ensureAudio();
+            if (!audioCtx) return;
+            musicActive = true;
+            musicBar = 0;
+            musicBeat = 0;
+            musicNextTime = audioCtx.currentTime;
+            scheduleMusic();
+        }
+
+        function stopMusic() {
+            musicActive = false;
+            if (musicScheduler) {
+                clearTimeout(musicScheduler);
+                musicScheduler = null;
+            }
+        }
+
+        function toggleMusic() {
+            musicEnabled = !musicEnabled;
+            if (musicEnabled) startMusic();
+            else stopMusic();
+            return musicEnabled;
+        }
+
+        function scheduleMusic() {
+            if (!musicEnabled || !musicActive) return;
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const end = now + MUSIC_LOOKAHEAD;
+            while (musicNextTime < end) {
+                playMusicEventsAt(musicNextTime);
+                advanceMusic();
+            }
+            musicScheduler = setTimeout(scheduleMusic, 150);
+        }
+
+        // ============================================================
+        //  GAME WORLD
+        // ============================================================
+        const W = 800, H = 600;
+        const WORLD_W = 2400, WORLD_H = 1800;
+        const camera = { x: 0, y: 0 };
+        const PAN_SPEED = 6;
+
+        const ROAD_Y = WORLD_H / 2;
+        const ROAD_HALF_H = 60;
+        const ROAD_TOP = ROAD_Y - ROAD_HALF_H;
+        const ROAD_BOTTOM = ROAD_Y + ROAD_HALF_H;
+        const LANE_UPPER_CENTER_Y = ROAD_TOP + ROAD_HALF_H / 2;
+        const LANE_LOWER_CENTER_Y = ROAD_Y + ROAD_HALF_H / 2;
+
+        const INTERSECTION_X = WORLD_W / 2;
+        const INTERSECTION_HALF_W = 60;
+        const INTERSECTION_LEFT = INTERSECTION_X - INTERSECTION_HALF_W;
+        const INTERSECTION_RIGHT = INTERSECTION_X + INTERSECTION_HALF_W;
+        const SIDE_LANE_LEFT_X = INTERSECTION_X - INTERSECTION_HALF_W / 2;
+        const SIDE_LANE_RIGHT_X = INTERSECTION_X + INTERSECTION_HALF_W / 2;
+
+        let mode = 'grass';
+        let roadVisible = false;
+        let trafficLightsEnabled = false;
+
+        camera.x = Math.max(0, Math.min(WORLD_W - W, (WORLD_W - W) / 2));
+        camera.y = Math.max(0, Math.min(WORLD_H - H, ROAD_Y - H / 2));
+
+        function rand(min, max) { return Math.random() * (max - min) + min; }
+        function isOnRoad(y) { return y >= ROAD_TOP && y <= ROAD_BOTTOM; }
+        function isOnAnyRoad(x, y) {
+            if (isOnRoad(y)) return true;
+            if (x >= INTERSECTION_LEFT && x <= INTERSECTION_RIGHT) return true;
+            return false;
+        }
+
+        const grassBlades = [];
+        const BLADE_COUNT = 5200;
+        for (let i = 0; i < BLADE_COUNT; i++) {
+            const gx = rand(0, WORLD_W);
+            const gy = rand(0, WORLD_H);
+            if (isOnAnyRoad(gx, gy)) continue;
+            grassBlades.push({ x: gx, y: gy, length: rand(4, 14), angle: rand(-0.3, 0.3), shade: rand(70, 130), thickness: rand(1.2, 2.6) });
+        }
+        const tinyFlowers = [];
+        for (let i = 0; i < 500; i++) {
+            const fx = rand(0, WORLD_W);
+            const fy = rand(0, WORLD_H);
+            if (isOnAnyRoad(fx, fy)) continue;
+            tinyFlowers.push({ x: fx, y: fy, size: rand(2, 4.5), color: Math.random() > 0.7 ? '#f0e68c' : '#b0e57c' });
+        }
+        const patches = [];
+        for (let i = 0; i < 180; i++) {
+            const px = rand(0, WORLD_W);
+            const py = rand(0, WORLD_H);
+            if (isOnAnyRoad(px, py)) continue;
+            patches.push({ x: px, y: py, rx: rand(40, 110), ry: rand(25, 70) });
+        }
+
+        const DASH_LEN = 28, DASH_GAP = 26;
+        const DASH_PERIOD = DASH_LEN + DASH_GAP;
+
+        const CAR_W = 78, CAR_H = 34;
+        const CAR_SPEED = 1.6;
+        const BLUE_SPEED = CAR_SPEED * 1.3;
+        const GREEN_CRASH_SPEED = CAR_SPEED;
+        const YELLOW_CRASH_SPEED = CAR_SPEED;
+        const GREEN_GIVEWAY_SPEED = CAR_SPEED * 2.6;
+        const YELLOW_GIVEWAY_SPEED = CAR_SPEED * 2.6;
+
+        const WANDER_SPEED = 1.1;
+        const EXTRA_WANDER_SPEED = 2.4;
+
+        let carAWanderAngle = rand(0, Math.PI * 2);
+        let carBWanderAngle = rand(0, Math.PI * 2);
+        let carATurnTimer = 0;
+        let carBTurnTimer = 0;
+        const WANDER_TURN_INTERVAL = 90;
+
+        const EXTRA_CAR_COLORS = [
+            { color: '#9b59b6', dark: '#6c3a82', light: '#c58ee0' },
+            { color: '#e67e22', dark: '#a85912', light: '#f7b36b' },
+            { color: '#1abc9c', dark: '#0f7a66', light: '#6fe6cf' },
+            { color: '#e84393', dark: '#a12a66', light: '#ff8ec4' },
+            { color: '#3498db', dark: '#1f6398', light: '#8cc8f0' },
+            { color: '#f1c40f', dark: '#a8860a', light: '#f9e37a' },
+            { color: '#7f8c8d', dark: '#4f5a5b', light: '#b9c4c5' },
+            { color: '#c0392b', dark: '#7e261c', light: '#f07a6b' },
+            { color: '#2ecc71', dark: '#1c8a4a', light: '#7ef0a6' },
+            { color: '#8e44ad', dark: '#5c2a72', light: '#c58ee0' }
+        ];
+
+        const extraCars = [];
+        for (let i = 0; i < 10; i++) {
+            const c = EXTRA_CAR_COLORS[i];
+            extraCars.push({
+                x: rand(200, WORLD_W - 200),
+                y: rand(200, WORLD_H - 200),
+                w: CAR_W,
+                h: CAR_H,
+                dir: 1,
+                color: c.color,
+                colorDark: c.dark,
+                colorLight: c.light,
+                glass: '#bfe0ff',
+                angle: rand(0, Math.PI * 2),
+                lightColor: '#fffbe0',
+                lightGlow: '#fff3a0',
+                wanderAngle: rand(0, Math.PI * 2),
+                turnTimer: 0
+            });
+        }
+
+        let carBState = 'drive';
+        let turnProgress = 0;
+        const TURN_DURATION = 70;
+        const RED_TURN_DURATION = 42;
+
+        function bezier(t, p0, p1, p2) {
+            const u = 1 - t;
+            return u * u * p0 + 2 * u * t * p1 + t * t * p2;
+        }
+
+        const TURN_SAMPLES = 80;
+
+        const turnStart = { x: INTERSECTION_RIGHT + CAR_W / 2, y: LANE_UPPER_CENTER_Y };
+        const turnEnd = { x: SIDE_LANE_LEFT_X, y: ROAD_Y + 40 };
+        const turnControl = { x: INTERSECTION_RIGHT - 10, y: LANE_UPPER_CENTER_Y - 34 };
+
+        const turnPath = [];
+        for (let i = 0; i <= TURN_SAMPLES; i++) {
+            const t = i / TURN_SAMPLES;
+            const x = bezier(t, turnStart.x, turnControl.x, turnEnd.x);
+            const y = bezier(t, turnStart.y, turnControl.y, turnEnd.y);
+            const dx = 2 * (1 - t) * (turnControl.x - turnStart.x) + 2 * t * (turnEnd.x - turnControl.x);
+            const dy = 2 * (1 - t) * (turnControl.y - turnStart.y) + 2 * t * (turnEnd.y - turnControl.y);
+            const rawAngle = Math.atan2(dy, dx);
+            turnPath.push({ x, y, angle: rawAngle });
+        }
+
+        const redTurnStart = { x: INTERSECTION_LEFT - CAR_W / 2, y: LANE_LOWER_CENTER_Y };
+        const redTurnEnd = { x: SIDE_LANE_LEFT_X, y: ROAD_Y + 40 };
+        const redTurnControl = { x: INTERSECTION_LEFT + 30, y: LANE_LOWER_CENTER_Y + 40 };
+
+        const redTurnPath = [];
+        for (let i = 0; i <= TURN_SAMPLES; i++) {
+            const t = i / TURN_SAMPLES;
+            const x = bezier(t, redTurnStart.x, redTurnControl.x, redTurnEnd.x);
+            const y = bezier(t, redTurnStart.y, redTurnControl.y, redTurnEnd.y);
+            const dx = 2 * (1 - t) * (redTurnControl.x - redTurnStart.x) + 2 * t * (redTurnEnd.x - redTurnControl.x);
+            const dy = 2 * (1 - t) * (redTurnControl.y - redTurnStart.y) + 2 * t * (redTurnEnd.y - redTurnControl.y);
+            const rawAngle = Math.atan2(dy, dx);
+            redTurnPath.push({ x, y, angle: rawAngle });
+        }
+
+        const blueLeftTurnStart = { x: INTERSECTION_RIGHT + CAR_W / 2, y: LANE_UPPER_CENTER_Y };
+        const blueLeftTurnEnd = { x: SIDE_LANE_LEFT_X, y: ROAD_Y + 40 };
+        const blueLeftTurnControl = { x: INTERSECTION_RIGHT - 10, y: LANE_UPPER_CENTER_Y - 34 };
+
+        const blueLeftPath = [];
+        for (let i = 0; i <= TURN_SAMPLES; i++) {
+            const t = i / TURN_SAMPLES;
+            const x = bezier(t, blueLeftTurnStart.x, blueLeftTurnControl.x, blueLeftTurnEnd.x);
+            const y = bezier(t, blueLeftTurnStart.y, blueLeftTurnControl.y, blueLeftTurnEnd.y);
+            const dx = 2 * (1 - t) * (blueLeftTurnControl.x - blueLeftTurnStart.x) + 2 * t * (blueLeftTurnEnd.x - blueLeftTurnControl.x);
+            const dy = 2 * (1 - t) * (blueLeftTurnControl.y - blueLeftTurnStart.y) + 2 * t * (blueLeftTurnEnd.y - blueLeftTurnControl.y);
+            const rawAngle = Math.atan2(dy, dx);
+            blueLeftPath.push({ x, y, angle: rawAngle });
+        }
+
+        const carA = { x: WORLD_W / 2 - 300, y: LANE_LOWER_CENTER_Y - CAR_H / 2, w: CAR_W, h: CAR_H, dir: 1, color: '#e0483a', colorDark: '#b03226', colorLight: '#ff7a6b', glass: '#bfe0ff', angle: 0, lightColor: '#fffbe0', lightGlow: '#fff3a0' };
+        const carB = { x: WORLD_W / 2 + 300 - CAR_W, y: LANE_UPPER_CENTER_Y - CAR_H / 2, w: CAR_W, h: CAR_H, dir: -1, color: '#3d7fd9', colorDark: '#2a5fa8', colorLight: '#7ab0ff', glass: '#bfe0ff', angle: 0, lightColor: '#fffbe0', lightGlow: '#fff3a0' };
+
+        const carC = { x: INTERSECTION_X - CAR_W / 2, y: -300, w: CAR_W, h: CAR_H, dir: 1, color: '#3fa65a', colorDark: '#2a7a3f', colorLight: '#7ad98f', glass: '#bfe0ff', angle: Math.PI / 2, lightColor: '#fffbe0', lightGlow: '#fff3a0' };
+        const carD = { x: INTERSECTION_X - CAR_W / 2, y: WORLD_H + 300, w: CAR_W, h: CAR_H, dir: 1, color: '#e0a83a', colorDark: '#b07c26', colorLight: '#ffcf7a', glass: '#bfe0ff', angle: Math.PI / 2, lightColor: '#e0ffff', lightGlow: '#7ff0ff' };
+
+        let crashed = false;
+        let crashTime = 0;
+
+        let redTurnProgress = 0;
+        let blueTurnProgress = 0;
+        let redState = 'drive';
+        let blueDoubleState = 'drive';
+
+        let blueMustWaitBeforeTurn = false;
+        let blueWaitTimer = 0;
+        const BLUE_WAIT_FRAMES = 90;
+
+        let postCrashWaitMode = false;
+        let postCrashPhase = 'none';
+        let postCrashRedTurnProgress = 0;
+        let postCrashBlueTurnProgress = 0;
+        let postCrashBlueWaitTimer = 0;
+        const POST_CRASH_BLUE_WAIT = 75;
+
+        let postCrashBlueDrivingToIntersection = false;
+
+        let fourWayActive = false;
+        let fourWayCrashed = false;
+        let fourWayCrashTime = 0;
+
+        let giveWayActive = false;
+        let giveWayRedStopped = false;
+        let giveWayBlueStopped = false;
+        let giveWayGreenPassed = false;
+        let giveWayYellowPassed = false;
+        let giveWayRedCanGo = false;
+        let giveWayBlueCanGo = false;
+
+        const GIVE_WAY_LINE_OFFSET = 40;
+
+        let giveWayMessage = '';
+        let giveWayMessageUntil = 0;
+
+        // ---- Traffic light message ----
+        let trafficLightMessage = '';
+        let trafficLightMessageUntil = 0;
+
+        // ---- Red/blue reappear flags ----
+        let redBlueReappeared = false;
+        let redBluePassedAway = false;
+        let successionStartedWithReappearance = false;
+        let redBlueDrivingUp = false;
+
+        // ---- After traffic lights: red/blue drive away, top succession stops ----
+        let redBlueDriveAwayAfterLights = false;
+        // The red/blue cars drive to the end of the road (off-screen) and then stay there.
+        let redBlueReachedEnd = false;
+
+        // ---- Succession of cars from top of intersection (infinite) ----
+        let topSuccessionActive = false;
+        let topSuccessionCars = [];
+        let topSuccessionIndex = 0;
+        const TOP_SUCCESSION_SPACING = 80;
+        const TOP_SUCCESSION_SPEED = 2.4;
+        const TOP_SUCCESSion_START_Y = -CAR_H * 2;
+
+        // After traffic lights: only 3 cars come from the top and stop in a line.
+        const TOP_SUCCESSION_LIMIT = 3;
+        const TOP_SUCCESSION_STOP_Y = ROAD_TOP - CAR_H - 14;
+        const TOP_SUCCESSION_QUEUE_GAP = CAR_H + 14;
+
+        function spawnTopSuccessionCar(index) {
+            const colorSet = EXTRA_CAR_COLORS[index % EXTRA_CAR_COLORS.length];
+            return {
+                x: INTERSECTION_X - CAR_W / 2 - 10,
+                y: TOP_SUCCESSion_START_Y - index * TOP_SUCCESSION_SPACING,
+                w: CAR_W,
+                h: CAR_H,
+                dir: 1,
+                color: colorSet.color,
+                colorDark: colorSet.dark,
+                colorLight: colorSet.light,
+                glass: '#bfe0ff',
+                angle: Math.PI / 2,
+                lightColor: '#fffbe0',
+                lightGlow: '#fff3a0',
+                active: false
+            };
+        }
+
+        function initTopSuccession() {
+            topSuccessionCars = [];
+            topSuccessionIndex = 0;
+            topSuccessionActive = false;
+        }
+        initTopSuccession();
+
+        function startTopSuccession() {
+            if (topSuccessionActive) return;
+            topSuccessionActive = true;
+            topSuccessionIndex = 0;
+            topSuccessionCars = [];
+        }
+
+        function updateTopSuccession() {
+            if (!topSuccessionActive) return;
+
+            // When traffic lights are active, only allow TOP_SUCCESSION_LIMIT cars
+            // and make them queue up one behind the other.
+            if (trafficLightsEnabled) {
+                // Ensure we have just the 3 cars in the pool (no infinite spawning).
+                while (topSuccessionCars.length < TOP_SUCCESSION_LIMIT) {
+                    topSuccessionCars.push(spawnTopSuccessionCar(topSuccessionCars.length));
+                }
+
+                // Collect active cars, sort front-most first.
+                const active = [];
+                for (let i = 0; i < topSuccessionCars.length; i++) {
+                    if (topSuccessionCars[i].active) active.push(topSuccessionCars[i]);
+                }
+                active.sort((a, b) => a.y - b.y);
+
+                // Assign each active car to a slot (front car = slot 0).
+                for (let i = 0; i < active.length; i++) {
+                    const car = active[i];
+                    const slotY = TOP_SUCCESSION_STOP_Y - i * TOP_SUCCESSION_QUEUE_GAP;
+                    if (car.y < slotY) {
+                        car.y += TOP_SUCCESSION_SPEED;
+                        if (car.y > slotY) car.y = slotY;
+                    } else {
+                        car.y = slotY;
+                    }
+                }
+
+                // Activate the next car when the previous one has reached its slot.
+                // Never activate more than TOP_SUCCESSION_LIMIT cars.
+                if (topSuccessionIndex < TOP_SUCCESSION_LIMIT) {
+                    const nextCar = topSuccessionCars[topSuccessionIndex];
+                    if (nextCar && !nextCar.active) {
+                        const activeCount = active.length;
+                        if (activeCount === 0) {
+                            nextCar.active = true;
+                            topSuccessionIndex++;
+                        } else {
+                            const prevActive = active[activeCount - 1];
+                            const prevSlotY = TOP_SUCCESSION_STOP_Y - (activeCount - 1) * TOP_SUCCESSION_QUEUE_GAP;
+                            if (prevActive.y <= prevSlotY + 2) {
+                                nextCar.active = true;
+                                topSuccessionIndex++;
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+
+            // ----- NORMAL MODE (no traffic lights): infinite succession -----
+            while (topSuccessionCars.length < topSuccessionIndex + 20) {
+                topSuccessionCars.push(spawnTopSuccessionCar(topSuccessionCars.length));
+            }
+            if (topSuccessionIndex < topSuccessionCars.length) {
+                const candidate = topSuccessionCars[topSuccessionIndex];
+                if (!candidate.active) {
+                    candidate.active = true;
+                }
+            }
+            for (let i = 0; i < topSuccessionCars.length; i++) {
+                const car = topSuccessionCars[i];
+                if (!car.active) continue;
+                car.y += TOP_SUCCESSION_SPEED;
+                if (i === topSuccessionIndex && car.y > TOP_SUCCESSion_START_Y + 60) {
+                    topSuccessionIndex++;
+                }
+            }
+            while (topSuccessionCars.length > 40) {
+                topSuccessionCars.shift();
+                topSuccessionIndex = Math.max(0, topSuccessionIndex - 1);
+            }
+        }
+
+        function drawTopSuccessionCars() {
+            for (let i = 0; i < topSuccessionCars.length; i++) {
+                const car = topSuccessionCars[i];
+                if (!car.active) continue;
+                drawCar(car);
+            }
+        }
+
+        // ============================================================
+        //  TRAFFIC LIGHTS
+        // ============================================================
+        function drawTrafficLightPole(x, y, angle, state) {
+            const sx = x - camera.x;
+            const sy = y - camera.y;
+            if (sx < -80 || sx > W + 80 || sy < -80 || sy > H + 80) return;
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(angle);
+            ctx.fillStyle = '#2a2a2a';
+            ctx.fillRect(-4, -6, 8, 60);
+            ctx.fillStyle = '#1a1a1a';
+            ctx.strokeStyle = '#555';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-16, -46, 32, 56, 6);
+            ctx.fill();
+            ctx.stroke();
+            const lights = [
+                { color: '#ff3b30', y: -32, on: state === 'red' },
+                { color: '#ffcc00', y: -16, on: state === 'yellow' },
+                { color: '#34c759', y: 0, on: state === 'green' }
+            ];
+            for (const l of lights) {
+                ctx.beginPath();
+                ctx.arc(0, l.y, 8, 0, Math.PI * 2);
+                ctx.fillStyle = l.on ? l.color : '#2a2a2a';
+                if (l.on) {
+                    ctx.shadowColor = l.color;
+                    ctx.shadowBlur = 18;
+                } else {
+                    ctx.shadowBlur = 0;
+                }
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.shadowColor = 'transparent';
+                ctx.strokeStyle = '#444';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawTrafficLights() {
+            if (!trafficLightsEnabled) return;
+
+            const redStopX = INTERSECTION_LEFT - GIVE_WAY_LINE_OFFSET - CAR_W;
+            const blueStopX = INTERSECTION_RIGHT + GIVE_WAY_LINE_OFFSET;
+
+            const RED_LIGHT_GAP = 26;
+            drawTrafficLightPole(redStopX + CAR_W + RED_LIGHT_GAP, ROAD_Y + 12, 0, 'green');
+
+            const BLUE_LIGHT_GAP = 26;
+            drawTrafficLightPole(blueStopX - BLUE_LIGHT_GAP, ROAD_Y - 12, Math.PI, 'green');
+
+            drawTrafficLightPole(INTERSECTION_X - 6, ROAD_TOP - 22, Math.PI / 2, 'red');
+
+            drawTrafficLightPole(INTERSECTION_X + 6, ROAD_BOTTOM + 22, -Math.PI / 2, 'red');
+        }
+
+        // ============================================================
+        //  MODE SETUP
+        // ============================================================
+        function intersectionVisible() {
+            return mode === 'intersection' || mode === 'yield' || mode === 'doubleturn' || mode === 'postcrash' || mode === 'fourway' || mode === 'giveway' || mode === 'trafficlights';
+        }
+
+        function resetCars() {
+            carA.x = WORLD_W / 2 - 300;
+            carB.x = WORLD_W / 2 + 300 - CAR_W;
+            carA.dir = 1;
+            carB.dir = -1;
+            carA.angle = 0;
+            carB.angle = 0;
+            crashed = false;
+            crashTime = 0;
+            turnProgress = 0;
+            redTurnProgress = 0;
+            blueTurnProgress = 0;
+            redState = 'drive';
+            blueDoubleState = 'drive';
+            blueMustWaitBeforeTurn = false;
+            blueWaitTimer = 0;
+            postCrashWaitMode = false;
+            postCrashPhase = 'none';
+            postCrashRedTurnProgress = 0;
+            postCrashBlueTurnProgress = 0;
+            postCrashBlueWaitTimer = 0;
+            postCrashBlueDrivingToIntersection = false;
+            fourWayActive = false;
+            fourWayCrashed = false;
+            fourWayCrashTime = 0;
+            giveWayActive = false;
+            giveWayRedStopped = false;
+            giveWayBlueStopped = false;
+            giveWayGreenPassed = false;
+            giveWayYellowPassed = false;
+            giveWayRedCanGo = false;
+            giveWayBlueCanGo = false;
+            giveWayMessage = '';
+            giveWayMessageUntil = 0;
+            trafficLightMessage = '';
+            trafficLightMessageUntil = 0;
+            redBlueReappeared = false;
+            redBluePassedAway = false;
+            successionStartedWithReappearance = false;
+            redBlueDrivingUp = false;
+            redBlueDriveAwayAfterLights = false;
+            redBlueReachedEnd = false;
+            carC.x = INTERSECTION_X - CAR_W / 2;
+            carC.y = -300;
+            carC.angle = Math.PI / 2;
+            carD.x = INTERSECTION_X - CAR_W / 2;
+            carD.y = WORLD_H + 300;
+            carD.angle = Math.PI / 2;
+            if (mode === 'crash') {
+                carA.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                carBState = 'drive';
+            } else {
+                carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                carBState = 'drive';
+            }
+            if (mode === 'doubleturn') {
+                carA.x = INTERSECTION_LEFT - 300;
+                carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                carA.dir = 1;
+                carB.x = INTERSECTION_RIGHT + 300;
+                carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                carB.dir = -1;
+                carB.angle = 0;
+                redState = 'drive';
+                blueDoubleState = 'drive';
+            }
+            topSuccessionActive = false;
+            topSuccessionIndex = 0;
+            topSuccessionCars = [];
+        }
+
+        function setMode(newMode) {
+            mode = newMode;
+            roadVisible = (mode !== 'grass');
+            if (mode !== 'trafficlights') {
+                trafficLightsEnabled = false;
+            }
+            resetCars();
+        }
+
+        function startGrassMode() {
+            mode = 'grass';
+            roadVisible = false;
+            trafficLightsEnabled = false;
+            crashed = false;
+            crashTime = 0;
+            carA.x = rand(300, WORLD_W - 300);
+            carA.y = rand(300, WORLD_H - 300);
+            carA.angle = 0;
+            carA.dir = 1;
+            carB.x = rand(300, WORLD_W - 300);
+            carB.y = rand(300, WORLD_H - 300);
+            carB.angle = 0;
+            carB.dir = 1;
+            carAWanderAngle = rand(0, Math.PI * 2);
+            carBWanderAngle = rand(0, Math.PI * 2);
+            carATurnTimer = 0;
+            carBTurnTimer = 0;
+            for (let i = 0; i < extraCars.length; i++) {
+                const ec = extraCars[i];
+                ec.x = rand(200, WORLD_W - 200);
+                ec.y = rand(200, WORLD_H - 200);
+                ec.wanderAngle = rand(0, Math.PI * 2);
+                ec.angle = ec.wanderAngle;
+                ec.turnTimer = 0;
+                ec.dir = 1;
+            }
+            carC.x = INTERSECTION_X - CAR_W / 2;
+            carC.y = -300;
+            carC.angle = Math.PI / 2;
+            carD.x = INTERSECTION_X - CAR_W / 2;
+            carD.y = WORLD_H + 300;
+            carD.angle = Math.PI / 2;
+        }
+
+        let activePopup = null;
+        function closePopup() { if (activePopup) { activePopup.remove(); activePopup = null; } }
+
+        function isClickAnywhere(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            return clientX >= rect.left && clientX <= rect.right &&
+                   clientY >= rect.top && clientY <= rect.bottom;
+        }
+
+        function isClickOnRoad(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const canvasX = clientX - rect.left;
+            const canvasY = clientY - rect.top;
+            const worldX = canvasX + camera.x;
+            const worldY = canvasY + camera.y;
+            const onHorizontal = worldY >= ROAD_TOP && worldY <= ROAD_BOTTOM && worldX >= 0 && worldX <= WORLD_W;
+            const onVertical = intersectionVisible() && worldX >= INTERSECTION_LEFT && worldX <= INTERSECTION_RIGHT && worldY >= 0 && worldY <= WORLD_H;
+            return onHorizontal || onVertical;
+        }
+
+        function getPopupButtonInfo() {
+            if (mode === 'grass') {
+                return { text: 'Voeg een weg toe', action: () => { sfxRoadAdd(); setMode('crash'); } };
+            }
+            if (mode === 'crash') {
+                return { text: 'Bestuurders zijn verplicht zoveel mogelijk rechts te houden.', action: () => setMode('lanes') };
+            }
+            if (mode === 'lanes') {
+                return { text: 'Voeg een kruispunt toe', action: () => { sfxIntersectionAdd(); setMode('intersection'); } };
+            }
+            if (mode === 'intersection') {
+                if (crashed) {
+                    return { text: 'Bestuurders die afslaan, moeten het verkeer dat hen op dezelfde weg tegemoet komt of dat op dezelfde weg zich naast dan wel links of rechts dicht achter hen bevindt, voor laten gaan.', action: () => setMode('yield') };
+                }
+                return null;
+            }
+            if (mode === 'yield') {
+                if (carBState === 'done') {
+                    if (blueMustWaitBeforeTurn) {
+                        return { text: 'Laat de blauwe auto niet wachten voor het afslaan.', action: () => { blueMustWaitBeforeTurn = false; } };
+                    }
+                    return null;
+                }
+                return null;
+            }
+            if (mode === 'doubleturn') {
+                if (crashed) {
+                    if (!postCrashWaitMode) {
+                        return {
+                            text: 'Bestuurders die naar links afslaan, moeten tegemoetkomende bestuurders die op hetzelfde kruispunt naar rechts afslaan voor laten gaan.',
+                            action: () => {
+                                postCrashWaitMode = true;
+                                postCrashPhase = 'redTurning';
+                                postCrashRedTurnProgress = 0;
+                                crashed = false;
+                                crashTime = 0;
+                                carA.x = INTERSECTION_LEFT - 300;
+                                carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                                carA.dir = 1;
+                                carA.angle = 0;
+                                carB.x = INTERSECTION_RIGHT + 300;
+                                carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                                carB.dir = -1;
+                                carB.angle = 0;
+                                redState = 'drive';
+                                blueDoubleState = 'drive';
+                                postCrashBlueDrivingToIntersection = true;
+                            }
+                        };
+                    }
+                }
+                return null;
+            }
+            if (mode === 'postcrash') {
+                return null;
+            }
+            if (mode === 'fourway') {
+                if (fourWayCrashed) {
+                    return {
+                        text: 'Breng haaientanden aan voor de rode en blauwe auto en laat de groene en gele auto passeren.',
+                        action: () => {
+                            sfxGiveWayMessage();
+                            mode = 'giveway';
+                            giveWayActive = true;
+                            giveWayRedStopped = false;
+                            giveWayBlueStopped = false;
+                            giveWayGreenPassed = false;
+                            giveWayYellowPassed = false;
+                            giveWayRedCanGo = false;
+                            giveWayBlueCanGo = false;
+                            giveWayMessage = 'Haaientanden hebben de volgende betekenis: de bestuurders moeten voorrang verlenen aan bestuurders op de kruisende weg.';
+                            giveWayMessageUntil = performance.now() + 6000;
+                            trafficLightMessage = '';
+                            trafficLightMessageUntil = 0;
+                            redBlueReappeared = false;
+                            redBluePassedAway = false;
+                            successionStartedWithReappearance = false;
+                            redBlueDrivingUp = false;
+                            redBlueDriveAwayAfterLights = false;
+                            redBlueReachedEnd = false;
+                            carA.x = INTERSECTION_LEFT - 400;
+                            carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                            carA.dir = 1;
+                            carA.angle = 0;
+                            carB.x = INTERSECTION_RIGHT + 400;
+                            carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                            carB.dir = -1;
+                            carB.angle = 0;
+                            carC.x = INTERSECTION_X - CAR_W / 2 - 30;
+                            carC.y = -CAR_H - 200;
+                            carC.angle = Math.PI / 2;
+                            carD.x = INTERSECTION_X - CAR_W / 2 + 30;
+                            carD.y = WORLD_H + 200;
+                            carD.angle = Math.PI / 2;
+                        }
+                    };
+                }
+                return null;
+            }
+            if (mode === 'giveway') {
+                if (redBlueReappeared && !redBlueDrivingUp) {
+                    return {
+                        text: 'Voeg verkeerslichten toe',
+                        action: () => {
+                            sfxIntersectionAdd();
+                            mode = 'trafficlights';
+                            trafficLightsEnabled = true;
+                            trafficLightMessage = 'Verkeerslichten gaan boven verkeerstekens die de voorrang regelen.';
+                            trafficLightMessageUntil = performance.now() + 7000;
+                            redBlueDriveAwayAfterLights = true;
+                            redBlueReachedEnd = false;
+                        }
+                    };
+                }
+                return null;
+            }
+            if (mode === 'trafficlights') {
+                return null;
+            }
+            return null;
+        }
+
+        function showPopupAt(clientX, clientY) {
+            const info = getPopupButtonInfo();
+            if (!info) {
+                closePopup();
+                return;
+            }
+            closePopup();
+            sfxPopup();
+            const rect = canvas.getBoundingClientRect();
+            const canvasX = clientX - rect.left;
+            const canvasY = clientY - rect.top;
+            const popupW = 480, popupH = 360;
+            let left = canvasX + 12;
+            let top = canvasY - popupH / 2;
+            left = Math.max(8, Math.min(left, W - popupW - 8));
+            top = Math.max(8, Math.min(top, H - popupH - 8));
+            const canvasOffsetX = canvas.offsetLeft;
+            const canvasOffsetY = canvas.offsetTop;
+            const popup = document.createElement('div');
+            popup.className = 'popup';
+            popup.style.left = (canvasOffsetX + left) + 'px';
+            popup.style.top = (canvasOffsetY + top) + 'px';
+            const title = document.createElement('div');
+            title.className = 'popup-title';
+            const dot = document.createElement('span');
+            dot.className = 'popup-dot';
+            dot.textContent = '!';
+            title.appendChild(dot);
+            title.appendChild(document.createTextNode('Road options'));
+            const btn = document.createElement('button');
+            btn.textContent = info.text;
+            btn.addEventListener('click', () => { info.action(); closePopup(); canvas.focus(); });
+            const closeBtn = document.createElement('button');
+            closeBtn.className = 'popup-close';
+            closeBtn.textContent = 'Dismiss';
+            closeBtn.addEventListener('click', () => { closePopup(); canvas.focus(); });
+            popup.appendChild(title);
+            popup.appendChild(btn);
+            popup.appendChild(closeBtn);
+            container.appendChild(popup);
+            activePopup = popup;
+        }
+
+        canvas.addEventListener('click', (e) => {
+            ensureAudio();
+            if (musicEnabled && !musicActive) startMusic();
+            if (mode === 'grass') {
+                if (isClickAnywhere(e.clientX, e.clientY)) showPopupAt(e.clientX, e.clientY);
+            } else {
+                if (isClickOnRoad(e.clientX, e.clientY)) showPopupAt(e.clientX, e.clientY);
+                else closePopup();
+            }
+            canvas.focus();
+        });
+        document.addEventListener('mousedown', (e) => {
+            if (activePopup && !activePopup.contains(e.target) && e.target !== canvas) closePopup();
+        });
+
+        const musicBadge = document.getElementById('musicBadge');
+        function updateMusicBadge() {
+            musicBadge.textContent = '🎵 music: ' + (musicEnabled ? 'on' : 'off');
+        }
+        musicBadge.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const on = toggleMusic();
+            updateMusicBadge();
+        });
+
+        const keys = { ArrowLeft: false, ArrowRight: false, ArrowUp: false, ArrowDown: false };
+        window.addEventListener('keydown', (e) => { if (e.key in keys) { e.preventDefault(); keys[e.key] = true; } });
+        window.addEventListener('keyup', (e) => { if (e.key in keys) { e.preventDefault(); keys[e.key] = false; } });
+        canvas.addEventListener('keydown', (e) => e.preventDefault());
+        canvas.addEventListener('keyup', (e) => e.preventDefault());
+        canvas.setAttribute('tabindex', '0');
+        window.addEventListener('load', () => canvas.focus());
+
+        function updateCamera() {
+            if (keys.ArrowLeft)  camera.x = Math.max(0, camera.x - PAN_SPEED);
+            if (keys.ArrowRight) camera.x = Math.min(WORLD_W - W, camera.x + PAN_SPEED);
+            if (keys.ArrowUp)    camera.y = Math.max(0, camera.y - PAN_SPEED);
+            if (keys.ArrowDown)  camera.y = Math.min(WORLD_H - H, camera.y + PAN_SPEED);
+        }
+
+        function isVisible(x, y, margin = 20) {
+            return x >= camera.x - margin && x <= camera.x + W + margin && y >= camera.y - margin && y <= camera.y + H + margin;
+        }
+
+        function overlap(a, b) {
+            return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        }
+
+        function samplePath(path, progress, dir) {
+            const t = Math.min(progress, 1);
+            const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+            const sampleIndex = e * TURN_SAMPLES;
+            const idx = Math.min(Math.floor(sampleIndex), TURN_SAMPLES - 1);
+            const frac = sampleIndex - idx;
+            const p0 = path[idx];
+            const p1 = path[idx + 1];
+            const cx = p0.x + (p1.x - p0.x) * frac;
+            const cy = p0.y + (p1.y - p0.y) * frac;
+            let a0 = p0.angle, a1 = p1.angle;
+            let diff = a1 - a0;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const tangent = a0 + diff * frac;
+            let finalAngle = tangent;
+            if (dir < 0) finalAngle = tangent + Math.PI;
+            while (finalAngle > Math.PI) finalAngle -= Math.PI * 2;
+            while (finalAngle < -Math.PI) finalAngle += Math.PI * 2;
+            return { x: cx, y: cy, angle: finalAngle };
+        }
+
+        function moveWanderingCar(car, speed) {
+            car.turnTimer++;
+            if (car.turnTimer >= WANDER_TURN_INTERVAL) {
+                car.turnTimer = 0;
+                car.wanderAngle += rand(-0.8, 0.8);
+            }
+            car.x += Math.cos(car.wanderAngle) * speed;
+            car.y += Math.sin(car.wanderAngle) * speed;
+            if (car.x < CAR_W) { car.x = CAR_W; car.wanderAngle = Math.PI - car.wanderAngle; }
+            if (car.x > WORLD_W - CAR_W) { car.x = WORLD_W - CAR_W; car.wanderAngle = Math.PI - car.wanderAngle; }
+            if (car.y < CAR_H) { car.y = CAR_H; car.wanderAngle = -car.wanderAngle; }
+            if (car.y > WORLD_H - CAR_H) { car.y = WORLD_H - CAR_H; car.wanderAngle = -car.wanderAngle; }
+            car.angle = car.wanderAngle;
+            car.dir = (Math.cos(car.wanderAngle) >= 0) ? 1 : -1;
+        }
+
+        function updateCars() {
+            if (mode === 'grass') {
+                const redWander = {
+                    get x() { return carA.x; }, set x(v) { carA.x = v; },
+                    get y() { return carA.y; }, set y(v) { carA.y = v; },
+                    get wanderAngle() { return carAWanderAngle; }, set wanderAngle(v) { carAWanderAngle = v; },
+                    get turnTimer() { return carATurnTimer; }, set turnTimer(v) { carATurnTimer = v; },
+                    get angle() { return carA.angle; }, set angle(v) { carA.angle = v; },
+                    get dir() { return carA.dir; }, set dir(v) { carA.dir = v; }
+                };
+                moveWanderingCar(redWander, WANDER_SPEED);
+
+                const blueWander = {
+                    get x() { return carB.x; }, set x(v) { carB.x = v; },
+                    get y() { return carB.y; }, set y(v) { carB.y = v; },
+                    get wanderAngle() { return carBWanderAngle; }, set wanderAngle(v) { carBWanderAngle = v; },
+                    get turnTimer() { return carBTurnTimer; }, set turnTimer(v) { carBTurnTimer = v; },
+                    get angle() { return carB.angle; }, set angle(v) { carB.angle = v; },
+                    get dir() { return carB.dir; }, set dir(v) { carB.dir = v; }
+                };
+                moveWanderingCar(blueWander, WANDER_SPEED);
+
+                for (let i = 0; i < extraCars.length; i++) {
+                    moveWanderingCar(extraCars[i], EXTRA_WANDER_SPEED);
+                }
+                return;
+            }
+
+            if (mode === 'crash') {
+                if (crashed) return;
+                carA.x += carA.dir * CAR_SPEED;
+                carB.x += carB.dir * BLUE_SPEED;
+                if (carA.x > WORLD_W + CAR_W) carA.x = -CAR_W;
+                if (carB.x < -CAR_W) carB.x = WORLD_W + CAR_W;
+                if (overlap(carA, carB)) {
+                    crashed = true;
+                    crashTime = performance.now();
+                    carA.dir = 0;
+                    carB.dir = 0;
+                    sfxCrash();
+                }
+                return;
+            }
+
+            if (mode === 'lanes') {
+                carA.x += carA.dir * CAR_SPEED;
+                carB.x += carB.dir * BLUE_SPEED;
+                if (carA.x > WORLD_W + CAR_W) carA.x = -CAR_W;
+                if (carB.x < -CAR_W) carB.x = WORLD_W + CAR_W;
+                return;
+            }
+
+            if (mode === 'intersection' || mode === 'yield') {
+                if (crashed) return;
+                carA.x += carA.dir * CAR_SPEED;
+                if (carA.x > WORLD_W + CAR_W) carA.x = -CAR_W;
+                if (carBState === 'drive') {
+                    carB.x += carB.dir * BLUE_SPEED;
+                    if (carB.x <= INTERSECTION_RIGHT) {
+                        carB.x = INTERSECTION_RIGHT;
+                        carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                        if (mode === 'yield') carBState = 'wait';
+                        else { carBState = 'turn'; turnProgress = 0; sfxTurn(); }
+                    }
+                } else if (carBState === 'wait') {
+                    const redPassed = (carA.x > INTERSECTION_RIGHT + 40);
+                    if (redPassed) { carBState = 'turn'; turnProgress = 0; sfxTurn(); }
+                } else if (carBState === 'turn') {
+                    turnProgress += 1 / TURN_DURATION;
+                    const s = samplePath(turnPath, turnProgress, -1);
+                    carB.x = s.x - CAR_W / 2;
+                    carB.y = s.y - CAR_H / 2;
+                    carB.angle = s.angle;
+                    if (turnProgress >= 1) { carBState = 'down'; carB.angle = Math.PI / 2; carB.x = turnEnd.x - CAR_W / 2; carB.y = turnEnd.y - CAR_H / 2; }
+                } else if (carBState === 'down') {
+                    carB.y += BLUE_SPEED * 1.2;
+                    if (overlap(carA, carB)) {
+                        crashed = true;
+                        crashTime = performance.now();
+                        carA.dir = 0;
+                        carB.dir = 0;
+                        carBState = 'crashed';
+                        sfxCrash();
+                        return;
+                    }
+                    if (mode === 'yield' && carB.y > WORLD_H + CAR_H) {
+                        carBState = 'done';
+                        sfxCarPass();
+                    }
+                }
+
+                if (mode === 'yield' && carBState === 'done') {
+                    if (carA.x >= WORLD_W - CAR_W - 50) {
+                        setMode('doubleturn');
+                    }
+                }
+
+                if (!crashed && overlap(carA, carB)) {
+                    crashed = true;
+                    crashTime = performance.now();
+                    carA.dir = 0;
+                    carB.dir = 0;
+                    carBState = 'crashed';
+                    sfxCrash();
+                }
+                return;
+            }
+
+            if (mode === 'doubleturn') {
+                if (postCrashWaitMode) {
+                    mode = 'postcrash';
+                    return;
+                }
+                if (crashed) return;
+
+                if (redState === 'drive') {
+                    carA.x += CAR_SPEED;
+                    if (carA.x + CAR_W / 2 >= redTurnStart.x + CAR_W / 2) {
+                        redState = 'turn';
+                        redTurnProgress = 0;
+                        carA.x = redTurnStart.x - CAR_W / 2;
+                        carA.y = redTurnStart.y - CAR_H / 2;
+                        sfxTurn();
+                    }
+                } else if (redState === 'turn') {
+                    redTurnProgress += 1 / RED_TURN_DURATION;
+                    const s = samplePath(redTurnPath, redTurnProgress, 1);
+                    carA.x = s.x - CAR_W / 2;
+                    carA.y = s.y - CAR_H / 2;
+                    carA.angle = s.angle;
+                    if (redTurnProgress >= 1) {
+                        redState = 'down';
+                        carA.angle = Math.PI / 2;
+                        carA.x = redTurnEnd.x - CAR_W / 2;
+                        carA.y = redTurnEnd.y - CAR_H / 2;
+                    }
+                } else if (redState === 'down') {
+                    carA.y += CAR_SPEED * 1.2;
+                }
+
+                if (blueDoubleState === 'drive') {
+                    carB.x -= BLUE_SPEED;
+                    if (carB.x + CAR_W / 2 <= blueLeftTurnStart.x - CAR_W / 2 + CAR_W) {
+                        carB.x = blueLeftTurnStart.x - CAR_W / 2;
+                        carB.y = blueLeftTurnStart.y - CAR_H / 2;
+                        if (blueMustWaitBeforeTurn) {
+                            blueDoubleState = 'wait';
+                            blueWaitTimer = BLUE_WAIT_FRAMES;
+                        } else {
+                            blueDoubleState = 'turn';
+                            blueTurnProgress = 0;
+                            sfxTurn();
+                        }
+                    }
+                } else if (blueDoubleState === 'wait') {
+                    blueWaitTimer -= 1;
+                    if (blueWaitTimer <= 0) {
+                        blueDoubleState = 'turn';
+                        blueTurnProgress = 0;
+                        sfxTurn();
+                    }
+                } else if (blueDoubleState === 'turn') {
+                    blueTurnProgress += 1 / TURN_DURATION;
+                    const s = samplePath(blueLeftPath, blueTurnProgress, -1);
+                    carB.x = s.x - CAR_W / 2;
+                    carB.y = s.y - CAR_H / 2;
+                    carB.angle = s.angle;
+                    if (blueTurnProgress >= 1) {
+                        blueDoubleState = 'down';
+                        carB.angle = Math.PI / 2;
+                        carB.x = blueLeftTurnEnd.x - CAR_W / 2;
+                        carB.y = blueLeftTurnEnd.y - CAR_H / 2;
+                    }
+                } else if (blueDoubleState === 'down') {
+                    carB.y += BLUE_SPEED * 1.2;
+                }
+
+                if (!crashed && overlap(carA, carB)) {
+                    crashed = true;
+                    crashTime = performance.now();
+                    carA.dir = 0;
+                    carB.dir = 0;
+                    redState = 'crashed';
+                    blueDoubleState = 'crashed';
+                    sfxCrash();
+                }
+                return;
+            }
+
+            if (mode === 'postcrash') {
+                if (postCrashPhase === 'redTurning') {
+                    if (redState === 'drive') {
+                        carA.x += CAR_SPEED;
+                        if (carA.x + CAR_W / 2 >= redTurnStart.x + CAR_W / 2) {
+                            redState = 'turn';
+                            postCrashRedTurnProgress = 0;
+                            carA.x = redTurnStart.x - CAR_W / 2;
+                            carA.y = redTurnStart.y - CAR_H / 2;
+                            sfxTurn();
+                        }
+                    } else if (redState === 'turn') {
+                        postCrashRedTurnProgress += 1 / RED_TURN_DURATION;
+                        const s = samplePath(redTurnPath, postCrashRedTurnProgress, 1);
+                        carA.x = s.x - CAR_W / 2;
+                        carA.y = s.y - CAR_H / 2;
+                        carA.angle = s.angle;
+                        if (postCrashRedTurnProgress >= 1) {
+                            redState = 'down';
+                            carA.angle = Math.PI / 2;
+                            carA.x = redTurnEnd.x - CAR_W / 2;
+                            carA.y = redTurnEnd.y - CAR_H / 2;
+                        }
+                    } else if (redState === 'down') {
+                        carA.y += CAR_SPEED * 1.2;
+                    }
+
+                    if (postCrashBlueDrivingToIntersection) {
+                        carB.x -= BLUE_SPEED;
+                        if (carB.x <= INTERSECTION_RIGHT) {
+                            carB.x = INTERSECTION_RIGHT;
+                            carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                            carB.angle = 0;
+                            postCrashBlueDrivingToIntersection = false;
+                        }
+                    } else {
+                        carB.x = INTERSECTION_RIGHT;
+                        carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                        carB.angle = 0;
+                    }
+
+                    if (redState === 'down' && carA.y > ROAD_Y + 200 && !postCrashBlueDrivingToIntersection) {
+                        postCrashPhase = 'blueWaiting';
+                        postCrashBlueWaitTimer = POST_CRASH_BLUE_WAIT;
+                    }
+                }
+                else if (postCrashPhase === 'blueWaiting') {
+                    if (redState === 'down') {
+                        carA.y += CAR_SPEED * 1.2;
+                    }
+                    carB.x = INTERSECTION_RIGHT;
+                    carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                    carB.angle = 0;
+                    postCrashBlueWaitTimer -= 1;
+                    if (postCrashBlueWaitTimer <= 0) {
+                        postCrashPhase = 'blueTurning';
+                        postCrashBlueTurnProgress = 0;
+                        sfxTurn();
+                    }
+                }
+                else if (postCrashPhase === 'blueTurning') {
+                    if (redState === 'down') {
+                        carA.y += CAR_SPEED * 1.2;
+                    }
+                    postCrashBlueTurnProgress += 1 / TURN_DURATION;
+                    const s = samplePath(blueLeftPath, postCrashBlueTurnProgress, -1);
+                    carB.x = s.x - CAR_W / 2;
+                    carB.y = s.y - CAR_H / 2;
+                    carB.angle = s.angle;
+                    if (postCrashBlueTurnProgress >= 1) {
+                        postCrashPhase = 'blueDown';
+                        carB.angle = Math.PI / 2;
+                        carB.x = blueLeftTurnEnd.x - CAR_W / 2;
+                        carB.y = blueLeftTurnEnd.y - CAR_H / 2;
+                    }
+                }
+                else if (postCrashPhase === 'blueDown') {
+                    if (redState === 'down') {
+                        carA.y += CAR_SPEED * 1.2;
+                    }
+                    carB.y += BLUE_SPEED * 1.2;
+                    if (carB.y > WORLD_H + CAR_H && carA.y > WORLD_H + CAR_H) {
+                        postCrashPhase = 'done';
+                        startFourWayCrash();
+                    }
+                }
+                else if (postCrashPhase === 'done') {
+                    // Both cars have driven away safely.
+                }
+                return;
+            }
+
+            if (mode === 'fourway') {
+                if (fourWayCrashed) return;
+                carA.x += CAR_SPEED;
+                carB.x -= BLUE_SPEED;
+                carC.y += GREEN_CRASH_SPEED;
+                carD.y -= YELLOW_CRASH_SPEED;
+                if (overlap(carB, carD) || overlap(carA, carC)) {
+                    fourWayCrashed = true;
+                    fourWayCrashTime = performance.now();
+                    sfxBigCrash();
+                }
+                return;
+            }
+
+            if (mode === 'giveway') {
+                const redStopX = INTERSECTION_LEFT - GIVE_WAY_LINE_OFFSET - CAR_W;
+                const blueStopX = INTERSECTION_RIGHT + GIVE_WAY_LINE_OFFSET;
+
+                // ---- Red car ----
+                if (redBlueReappeared) {
+                    if (carA.x < redStopX) {
+                        carA.x += CAR_SPEED;
+                        if (carA.x >= redStopX) {
+                            carA.x = redStopX;
+                        }
+                    } else {
+                        carA.x = redStopX;
+                    }
+                    carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                    carA.dir = 1;
+                    carA.angle = 0;
+                } else if (!giveWayRedStopped) {
+                    carA.x += CAR_SPEED;
+                    if (carA.x >= redStopX) {
+                        carA.x = redStopX;
+                        giveWayRedStopped = true;
+                    }
+                } else if (!giveWayRedCanGo) {
+                    carA.x = redStopX;
+                } else {
+                    carA.x += CAR_SPEED;
+                }
+
+                // ---- Blue car ----
+                if (redBlueReappeared) {
+                    if (carB.x > blueStopX) {
+                        carB.x -= BLUE_SPEED;
+                        if (carB.x <= blueStopX) {
+                            carB.x = blueStopX;
+                        }
+                    } else {
+                        carB.x = blueStopX;
+                    }
+                    carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                    carB.dir = -1;
+                    carB.angle = 0;
+                } else if (!giveWayBlueStopped) {
+                    carB.x -= BLUE_SPEED;
+                    if (carB.x <= blueStopX) {
+                        carB.x = blueStopX;
+                        giveWayBlueStopped = true;
+                    }
+                } else if (!giveWayBlueCanGo) {
+                    carB.x = blueStopX;
+                } else {
+                    carB.x -= BLUE_SPEED;
+                }
+
+                if (!giveWayGreenPassed) {
+                    carC.y += GREEN_GIVEWAY_SPEED;
+                    if (carC.y > WORLD_H + CAR_H) {
+                        giveWayGreenPassed = true;
+                        sfxCarPass();
+                    }
+                }
+
+                if (!giveWayYellowPassed) {
+                    carD.y -= YELLOW_GIVEWAY_SPEED;
+                    if (carD.y < -CAR_H) {
+                        giveWayYellowPassed = true;
+                        sfxCarPass();
+                    }
+                }
+
+                if (giveWayGreenPassed && giveWayYellowPassed &&
+                    !giveWayRedCanGo && !giveWayBlueCanGo) {
+                    giveWayRedCanGo = true;
+                    giveWayBlueCanGo = true;
+                }
+
+                if (giveWayRedCanGo && giveWayBlueCanGo &&
+                    !redBluePassedAway &&
+                    carA.x > WORLD_W + CAR_W && carB.x < -CAR_W) {
+                    redBluePassedAway = true;
+                }
+
+                if (redBluePassedAway && !successionStartedWithReappearance) {
+                    successionStartedWithReappearance = true;
+                    startTopSuccession();
+                    redBlueReappeared = true;
+                    redBlueDrivingUp = true;
+                    giveWayRedStopped = false;
+                    giveWayBlueStopped = false;
+                    giveWayRedCanGo = false;
+                    giveWayBlueCanGo = false;
+                    carA.x = INTERSECTION_LEFT - 400;
+                    carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                    carA.dir = 1;
+                    carA.angle = 0;
+                    carB.x = INTERSECTION_RIGHT + 400;
+                    carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                    carB.dir = -1;
+                    carB.angle = 0;
+                }
+
+                if (redBlueDrivingUp &&
+                    carA.x >= redStopX && carB.x <= blueStopX) {
+                    redBlueDrivingUp = false;
+                }
+
+                if (topSuccessionActive) {
+                    updateTopSuccession();
+                }
+                return;
+            }
+
+            if (mode === 'trafficlights') {
+                const redStopX = INTERSECTION_LEFT - GIVE_WAY_LINE_OFFSET - CAR_W;
+                const blueStopX = INTERSECTION_RIGHT + GIVE_WAY_LINE_OFFSET;
+
+                // After traffic lights are added, the red and blue cars drive all the way
+                // to the end of the road (off-screen) and then stay there.
+                if (redBlueDriveAwayAfterLights && !redBlueReachedEnd) {
+                    carA.x += CAR_SPEED;
+                    carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                    carA.dir = 1;
+                    carA.angle = 0;
+                    carB.x -= BLUE_SPEED;
+                    carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                    carB.dir = -1;
+                    carB.angle = 0;
+                    // Stop when both have gone past the end of the road.
+                    if (carA.x > WORLD_W + CAR_W && carB.x < -CAR_W) {
+                        redBlueReachedEnd = true;
+                    }
+                } else {
+                    // Parked off-screen at the end of the road.
+                    carA.x = WORLD_W + CAR_W;
+                    carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                    carA.dir = 1;
+                    carA.angle = 0;
+                    carB.x = -CAR_W;
+                    carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                    carB.dir = -1;
+                    carB.angle = 0;
+                }
+
+                if (!topSuccessionActive) {
+                    startTopSuccession();
+                }
+                updateTopSuccession();
+                return;
+            }
+        }
+
+        function startFourWayCrash() {
+            mode = 'fourway';
+            fourWayActive = true;
+            fourWayCrashed = false;
+            fourWayCrashTime = 0;
+            carA.x = INTERSECTION_LEFT - 1034;
+            carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+            carA.dir = 1;
+            carA.angle = 0;
+            carB.x = WORLD_W + 100;
+            carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+            carB.dir = -1;
+            carB.angle = 0;
+            carC.x = INTERSECTION_X - CAR_W / 2 - 30;
+            carC.y = -CAR_H - 100;
+            carC.angle = Math.PI / 2;
+            carD.x = INTERSECTION_X - CAR_W / 2 + 30;
+            carD.y = WORLD_H + 100;
+            carD.angle = Math.PI / 2;
+        }
+
+        // ============================================================
+        //  DRAWING
+        // ============================================================
+        function drawSeamlessRoad() {
+            if (!roadVisible) return;
+            const showIntersection = intersectionVisible();
+            const screenHorizTop = ROAD_TOP - camera.y;
+            const screenHorizBottom = ROAD_BOTTOM - camera.y;
+            const screenHorizH = screenHorizBottom - screenHorizTop;
+            const asphaltGrad = ctx.createLinearGradient(0, screenHorizTop, 0, screenHorizBottom);
+            asphaltGrad.addColorStop(0, '#4a4a4a');
+            asphaltGrad.addColorStop(0.5, '#5a5a5a');
+            asphaltGrad.addColorStop(1, '#4a4a4a');
+            ctx.fillStyle = asphaltGrad;
+            if (screenHorizBottom > 0 && screenHorizTop < H) {
+                const yTop = Math.max(screenHorizTop, 0);
+                const yBot = Math.min(screenHorizBottom, H);
+                ctx.fillRect(0, yTop, W, yBot - yTop);
+            }
+            if (showIntersection) {
+                const screenLeft = INTERSECTION_LEFT - camera.x;
+                const screenRight = INTERSECTION_RIGHT - camera.x;
+                if (screenRight > 0 && screenLeft < W) {
+                    const xLeft = Math.max(screenLeft, 0);
+                    const xRight = Math.min(screenRight, W);
+                    ctx.fillRect(xLeft, 0, xRight - xLeft, H);
+                }
+            }
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+            ctx.lineWidth = 1;
+            if (screenHorizBottom > 0 && screenHorizTop < H) {
+                for (let i = 1; i < 6; i++) {
+                    const ty = screenHorizTop + (screenHorizH / 6) * i;
+                    if (ty < 0 || ty > H) continue;
+                    ctx.beginPath();
+                    ctx.moveTo(0, ty);
+                    ctx.lineTo(W, ty);
+                    ctx.stroke();
+                }
+            }
+            ctx.strokeStyle = 'rgba(230, 230, 230, 0.75)';
+            ctx.lineWidth = 3;
+            const edgeInset = 8;
+            if (screenHorizTop >= -edgeInset && screenHorizTop <= H + edgeInset) {
+                const y = ROAD_TOP - camera.y + edgeInset;
+                if (showIntersection) {
+                    const xR = Math.min(W, INTERSECTION_LEFT - camera.x);
+                    if (xR > 0) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(xR, y); ctx.stroke(); }
+                    const xL2 = Math.max(0, INTERSECTION_RIGHT - camera.x);
+                    if (W > xL2) { ctx.beginPath(); ctx.moveTo(xL2, y); ctx.lineTo(W, y); ctx.stroke(); }
+                } else { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+            }
+            if (screenHorizBottom >= -edgeInset && screenHorizBottom <= H + edgeInset) {
+                const y = ROAD_BOTTOM - camera.y - edgeInset;
+                if (showIntersection) {
+                    const xR = Math.min(W, INTERSECTION_LEFT - camera.x);
+                    if (xR > 0) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(xR, y); ctx.stroke(); }
+                    const xL2 = Math.max(0, INTERSECTION_RIGHT - camera.x);
+                    if (W > xL2) { ctx.beginPath(); ctx.moveTo(xL2, y); ctx.lineTo(W, y); ctx.stroke(); }
+                } else { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+            }
+            if (showIntersection) {
+                const screenLeft = INTERSECTION_LEFT - camera.x + edgeInset;
+                const screenRight = INTERSECTION_RIGHT - camera.x - edgeInset;
+                if (screenLeft >= -10 && screenLeft <= W + 10) {
+                    const topEnd = Math.max(0, Math.min(H, ROAD_TOP - camera.y));
+                    if (topEnd > 0) { ctx.beginPath(); ctx.moveTo(screenLeft, 0); ctx.lineTo(screenLeft, topEnd); ctx.stroke(); }
+                    const botStart = Math.max(0, Math.min(H, ROAD_BOTTOM - camera.y));
+                    if (botStart < H) { ctx.beginPath(); ctx.moveTo(screenLeft, botStart); ctx.lineTo(screenLeft, H); ctx.stroke(); }
+                }
+                if (screenRight >= -10 && screenRight <= W + 10) {
+                    const topEnd = Math.max(0, Math.min(H, ROAD_TOP - camera.y));
+                    if (topEnd > 0) { ctx.beginPath(); ctx.moveTo(screenRight, 0); ctx.lineTo(screenRight, topEnd); ctx.stroke(); }
+                    const botStart = Math.max(0, Math.min(H, ROAD_BOTTOM - camera.y));
+                    if (botStart < H) { ctx.beginPath(); ctx.moveTo(screenRight, botStart); ctx.lineTo(screenRight, H); ctx.stroke(); }
+                }
+            }
+            const centerScreenY = ROAD_Y - camera.y;
+            if (centerScreenY >= -DASH_LEN && centerScreenY <= H + DASH_LEN) {
+                ctx.strokeStyle = '#e8c84a';
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'butt';
+                const startWorldX = Math.floor(camera.x / DASH_PERIOD) * DASH_PERIOD;
+                if (showIntersection) {
+                    const intLeftScreen = INTERSECTION_LEFT - camera.x;
+                    const intRightScreen = INTERSECTION_RIGHT - camera.x;
+                    for (let wx = startWorldX; wx < camera.x + W + DASH_PERIOD; wx += DASH_PERIOD) {
+                        const sx = wx - camera.x;
+                        const sxEnd = sx + DASH_LEN;
+                        if (sxEnd >= intLeftScreen && sx <= intRightScreen) continue;
+                        ctx.beginPath(); ctx.moveTo(sx, centerScreenY); ctx.lineTo(sxEnd, centerScreenY); ctx.stroke();
+                    }
+                } else {
+                    for (let wx = startWorldX; wx < camera.x + W + DASH_PERIOD; wx += DASH_PERIOD) {
+                        const sx = wx - camera.x;
+                        ctx.beginPath(); ctx.moveTo(sx, centerScreenY); ctx.lineTo(sx + DASH_LEN, centerScreenY); ctx.stroke();
+                    }
+                }
+            }
+            if (showIntersection) {
+                const centerX = INTERSECTION_X - camera.x;
+                if (centerX >= -DASH_LEN && centerX <= W + DASH_LEN) {
+                    ctx.strokeStyle = '#e8c84a';
+                    ctx.lineWidth = 5;
+                    ctx.lineCap = 'butt';
+                    const intTopScreen = ROAD_TOP - camera.y;
+                    const intBotScreen = ROAD_BOTTOM - camera.y;
+                    const startWorldY = Math.floor(camera.y / DASH_PERIOD) * DASH_PERIOD;
+                    for (let wy = startWorldY; wy < camera.y + H + DASH_PERIOD; wy += DASH_PERIOD) {
+                        const sy = wy - camera.y;
+                        const syEnd = sy + DASH_LEN;
+                        if (syEnd >= intTopScreen && sy <= intBotScreen) continue;
+                        if (syEnd < 0 || sy > H) continue;
+                        ctx.beginPath(); ctx.moveTo(centerX, sy); ctx.lineTo(centerX, syEnd); ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        function drawGiveWayMarkings() {
+            if (mode !== 'giveway' && mode !== 'trafficlights') return;
+            const redLineX = INTERSECTION_LEFT - GIVE_WAY_LINE_OFFSET - camera.x;
+            const blueLineX = INTERSECTION_RIGHT + GIVE_WAY_LINE_OFFSET - camera.x;
+            const centerScreenY = ROAD_Y - camera.y;
+            const roadTopScreen = ROAD_TOP - camera.y;
+            const roadBottomScreen = ROAD_BOTTOM - camera.y;
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            if (redLineX >= -20 && redLineX <= W + 20) {
+                const laneTop = centerScreenY + 4;
+                const laneBottom = roadBottomScreen - 8;
+                ctx.beginPath(); ctx.moveTo(redLineX, laneTop); ctx.lineTo(redLineX, laneBottom); ctx.stroke();
+                const teethCount = 4;
+                const step = (laneBottom - laneTop) / teethCount;
+                for (let i = 0; i < teethCount; i++) {
+                    const y0 = laneTop + i * step;
+                    const y1 = y0 + step * 0.75;
+                    const ym = (y0 + y1) / 2;
+                    ctx.beginPath(); ctx.moveTo(redLineX + 12, y0); ctx.lineTo(redLineX, ym); ctx.lineTo(redLineX + 12, y1); ctx.closePath(); ctx.fill();
+                }
+            }
+            if (blueLineX >= -20 && blueLineX <= W + 20) {
+                const laneTop = roadTopScreen + 8;
+                const laneBottom = centerScreenY - 4;
+                ctx.beginPath(); ctx.moveTo(blueLineX, laneTop); ctx.lineTo(blueLineX, laneBottom); ctx.stroke();
+                const teethCount = 4;
+                const step = (laneBottom - laneTop) / teethCount;
+                for (let i = 0; i < teethCount; i++) {
+                    const y0 = laneTop + i * step;
+                    const y1 = y0 + step * 0.75;
+                    const ym = (y0 + y1) / 2;
+                    ctx.beginPath(); ctx.moveTo(blueLineX - 12, y0); ctx.lineTo(blueLineX, ym); ctx.lineTo(blueLineX - 12, y1); ctx.closePath(); ctx.fill();
+                }
+            }
+        }
+
+        function drawGiveWayMessage(now) {
+            if (!giveWayMessage) return;
+            if (now > giveWayMessageUntil) { giveWayMessage = ''; return; }
+            const padding = 16;
+            const maxWidth = W - 40;
+            ctx.font = 'bold 15px system-ui, "Segoe UI", Roboto, sans-serif';
+            const words = giveWayMessage.split(' ');
+            const lines = [];
+            let line = '';
+            for (let i = 0; i < words.length; i++) {
+                const test = line ? line + ' ' + words[i] : words[i];
+                if (ctx.measureText(test).width > maxWidth - padding * 2) { lines.push(line); line = words[i]; }
+                else { line = test; }
+            }
+            if (line) lines.push(line);
+            const lineHeight = 20;
+            const boxH = lines.length * lineHeight + padding * 2;
+            const boxY = 16;
+            ctx.fillStyle = 'rgba(20, 20, 20, 0.85)';
+            ctx.strokeStyle = '#e8c84a';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.roundRect(20, boxY, W - 40, boxH, 10); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#f8f8f8';
+            ctx.font = 'bold 15px system-ui, "Segoe UI", Roboto, sans-serif';
+            ctx.textBaseline = 'top';
+            for (let i = 0; i < lines.length; i++) { ctx.fillText(lines[i], 20 + padding, boxY + padding + i * lineHeight); }
+            ctx.textBaseline = 'alphabetic';
+        }
+
+        function drawTrafficLightMessage(now) {
+            if (!trafficLightMessage) return;
+            if (now > trafficLightMessageUntil) { trafficLightMessage = ''; return; }
+            const padding = 16;
+            const maxWidth = W - 40;
+            ctx.font = 'bold 15px system-ui, "Segoe UI", Roboto, sans-serif';
+            const words = trafficLightMessage.split(' ');
+            const lines = [];
+            let line = '';
+            for (let i = 0; i < words.length; i++) {
+                const test = line ? line + ' ' + words[i] : words[i];
+                if (ctx.measureText(test).width > maxWidth - padding * 2) { lines.push(line); line = words[i]; }
+                else { line = test; }
+            }
+            if (line) lines.push(line);
+            const lineHeight = 20;
+            const boxH = lines.length * lineHeight + padding * 2;
+            const boxY = 16;
+            ctx.fillStyle = 'rgba(20, 20, 20, 0.85)';
+            ctx.strokeStyle = '#34c759';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.roundRect(20, boxY, W - 40, boxH, 10); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#f8f8f8';
+            ctx.font = 'bold 15px system-ui, "Segoe UI", Roboto, sans-serif';
+            ctx.textBaseline = 'top';
+            for (let i = 0; i < lines.length; i++) { ctx.fillText(lines[i], 20 + padding, boxY + padding + i * lineHeight); }
+            ctx.textBaseline = 'alphabetic';
+        }
+
+        function drawCar(car) {
+            const sx = car.x - camera.x;
+            const sy = car.y - camera.y;
+            const w = car.w;
+            const h = car.h;
+            if (sx + w < -60 || sx > W + 60 || sy + h < -60 || sy > H + 60) return;
+            const isRight = car.dir >= 0;
+            const body = car.color;
+            const bodyDark = car.colorDark;
+            const bodyLight = car.colorLight;
+            const glass = car.glass;
+            const angle = car.angle || 0;
+            const lightColor = car.lightColor || '#fffbe0';
+            const lightGlow = car.lightGlow || '#fff3a0';
+            if (angle !== 0) {
+                ctx.save();
+                ctx.translate(sx + w / 2, sy + h / 2);
+                ctx.rotate(angle);
+                ctx.translate(-(sx + w / 2), -(sy + h / 2));
+            }
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+            ctx.beginPath(); ctx.ellipse(sx + w / 2, sy + h - 2, w * 0.48, 5, 0, 0, Math.PI * 2); ctx.fill();
+            const wheelR = 8;
+            const wheelY = sy + h - 5;
+            const wheelPositions = [sx + 18, sx + w - 18];
+            for (let wx of wheelPositions) {
+                ctx.fillStyle = '#151515';
+                ctx.beginPath(); ctx.arc(wx, wheelY, wheelR, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#c8c8c8';
+                ctx.beginPath(); ctx.arc(wx, wheelY, wheelR * 0.55, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#555555';
+                ctx.beginPath(); ctx.arc(wx, wheelY, wheelR * 0.22, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.fillStyle = bodyDark;
+            ctx.beginPath(); ctx.roundRect(sx, sy + h * 0.5, w, h * 0.45, [10, 10, 8, 8]); ctx.fill();
+            ctx.fillStyle = body;
+            ctx.beginPath(); ctx.roundRect(sx, sy, w, h * 0.72, 10); ctx.fill();
+            ctx.fillStyle = bodyLight;
+            ctx.globalAlpha = 0.45;
+            ctx.beginPath(); ctx.roundRect(sx + 4, sy + 3, w - 8, h * 0.18, 6); ctx.fill();
+            ctx.globalAlpha = 1;
+            const cabinW = w * 0.52;
+            const cabinH = h * 0.42;
+            const cabinX = sx + (w - cabinW) / 2;
+            const cabinY = sy - cabinH * 0.55;
+            ctx.fillStyle = bodyDark;
+            ctx.beginPath(); ctx.roundRect(cabinX, cabinY, cabinW, cabinH + 4, [12, 12, 4, 4]); ctx.fill();
+            const windW = cabinW * 0.42;
+            const windH = cabinH * 0.62;
+            const windY = cabinY + 5;
+            ctx.fillStyle = glass;
+            if (isRight) {
+                ctx.beginPath(); ctx.roundRect(cabinX + cabinW - windW - 4, windY, windW, windH, [4, 10, 10, 4]); ctx.fill();
+                ctx.beginPath(); ctx.roundRect(cabinX + 4, windY + 2, windW * 0.7, windH * 0.8, [10, 4, 4, 10]); ctx.fill();
+            } else {
+                ctx.beginPath(); ctx.roundRect(cabinX + 4, windY, windW, windH, [10, 4, 4, 10]); ctx.fill();
+                ctx.beginPath(); ctx.roundRect(cabinX + cabinW - windW * 0.7 - 4, windY + 2, windW * 0.7, windH * 0.8, [4, 10, 10, 4]); ctx.fill();
+            }
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+            if (isRight) { ctx.beginPath(); ctx.roundRect(cabinX + cabinW - windW * 0.75, windY + 2, windW * 0.25, windH * 0.5, 3); ctx.fill(); }
+            else { ctx.beginPath(); ctx.roundRect(cabinX + windW * 0.55, windY + 2, windW * 0.25, windH * 0.5, 3); ctx.fill(); }
+            ctx.fillStyle = glass;
+            ctx.globalAlpha = 0.7;
+            ctx.beginPath(); ctx.roundRect(cabinX + cabinW * 0.2, cabinY + 5, cabinW * 0.6, cabinH * 0.25, 3); ctx.fill();
+            ctx.globalAlpha = 1;
+            const headY = sy + h * 0.42;
+            ctx.fillStyle = lightColor;
+            ctx.shadowColor = lightGlow;
+            ctx.shadowBlur = 14;
+            if (isRight) { ctx.beginPath(); ctx.ellipse(sx + w - 6, headY, 5, 4, 0, 0, Math.PI * 2); ctx.fill(); }
+            else { ctx.beginPath(); ctx.ellipse(sx + 6, headY, 5, 4, 0, 0, Math.PI * 2); ctx.fill(); }
+            ctx.shadowBlur = 0;
+            ctx.shadowColor = 'transparent';
+            ctx.fillStyle = '#e03030';
+            if (isRight) { ctx.beginPath(); ctx.ellipse(sx + 6, headY, 4, 3, 0, 0, Math.PI * 2); ctx.fill(); }
+            else { ctx.beginPath(); ctx.ellipse(sx + w - 6, headY, 4, 3, 0, 0, Math.PI * 2); ctx.fill(); }
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+            ctx.beginPath(); ctx.roundRect(sx + w * 0.5 - 6, sy + h * 0.35, 12, 3, 2); ctx.fill();
+            ctx.fillStyle = bodyDark;
+            if (isRight) { ctx.beginPath(); ctx.roundRect(sx + cabinX + cabinW + 2, cabinY + 8, 6, 5, 2); ctx.fill(); }
+            else { ctx.beginPath(); ctx.roundRect(sx + cabinX - 8, cabinY + 8, 6, 5, 2); ctx.fill(); }
+            ctx.strokeStyle = '#444444';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            if (isRight) { ctx.moveTo(sx + cabinX + cabinW * 0.25, cabinY); ctx.lineTo(sx + cabinX + cabinW * 0.15, cabinY - 10); }
+            else { ctx.moveTo(sx + cabinX + cabinW * 0.75, cabinY); ctx.lineTo(sx + cabinX + cabinW * 0.85, cabinY - 10); }
+            ctx.stroke();
+            if (angle !== 0) ctx.restore();
+        }
+
+        function drawCrashEffect(now) {
+            if (!crashed) return;
+            const elapsed = (now - crashTime) / 1000;
+            const cx = (carA.x + carA.w + carB.x) / 2 - camera.x;
+            const cy = carA.y + carA.h / 2 - camera.y;
+            const ringProgress = Math.min(elapsed / 0.6, 1);
+            if (ringProgress < 1) {
+                const radius = 10 + ringProgress * 80;
+                ctx.strokeStyle = `rgba(255, 200, 80, ${1 - ringProgress})`;
+                ctx.lineWidth = 4 * (1 - ringProgress) + 1;
+                ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
+            }
+            if (elapsed < 0.6) {
+                const sparkCount = 22;
+                for (let i = 0; i < sparkCount; i++) {
+                    const angle = (i / sparkCount) * Math.PI * 2 + elapsed * 3;
+                    const dist = 15 + elapsed * 100 + (i % 3) * 7;
+                    const px = cx + Math.cos(angle) * dist;
+                    const py = cy + Math.sin(angle) * dist * 0.6;
+                    const alpha = Math.max(0, 1 - elapsed * 2.2);
+                    ctx.fillStyle = `rgba(255, ${180 + (i % 60)}, 60, ${alpha})`;
+                    ctx.beginPath(); ctx.arc(px, py, 3 + (i % 2) * 1.5, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+            if (elapsed > 0.15) {
+                for (let i = 0; i < 6; i++) {
+                    const t = elapsed - 0.15 + i * 0.12;
+                    const alpha = Math.max(0, 0.38 - t * 0.11);
+                    if (alpha <= 0) continue;
+                    const px = cx + Math.sin(i * 2.3) * 16;
+                    const py = cy - 14 - t * 28 - i * 4;
+                    ctx.fillStyle = `rgba(120, 120, 120, ${alpha})`;
+                    ctx.beginPath(); ctx.arc(px, py, 10 + i * 2, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+        }
+
+        function drawFourWayCrashEffect(now) {
+            if (!fourWayCrashed) return;
+            const elapsed = (now - fourWayCrashTime) / 1000;
+            const points = [
+                { x: (carB.x + carB.w + carD.x) / 2 - camera.x, y: (carB.y + carB.h / 2 + carD.y + carD.h / 2) / 2 - camera.y },
+                { x: (carA.x + carA.w + carC.x) / 2 - camera.x, y: (carA.y + carA.h / 2 + carC.y + carC.h / 2) / 2 - camera.y }
+            ];
+            for (let k = 0; k < points.length; k++) {
+                const cx = points[k].x;
+                const cy = points[k].y;
+                const ringProgress = Math.min(elapsed / 0.7, 1);
+                if (ringProgress < 1) {
+                    const radius = 15 + ringProgress * 100;
+                    ctx.strokeStyle = `rgba(255, 120, 80, ${1 - ringProgress})`;
+                    ctx.lineWidth = 5 * (1 - ringProgress) + 2;
+                    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
+                }
+                if (elapsed < 0.8) {
+                    const sparkCount = 30;
+                    for (let i = 0; i < sparkCount; i++) {
+                        const angle = (i / sparkCount) * Math.PI * 2 + elapsed * 4;
+                        const dist = 20 + elapsed * 130 + (i % 4) * 10;
+                        const px = cx + Math.cos(angle) * dist;
+                        const py = cy + Math.sin(angle) * dist * 0.7;
+                        const alpha = Math.max(0, 1 - elapsed * 1.8);
+                        ctx.fillStyle = `rgba(255, ${150 + (i % 80)}, 50, ${alpha})`;
+                        ctx.beginPath(); ctx.arc(px, py, 4 + (i % 3) * 2, 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+                if (elapsed > 0.2) {
+                    for (let i = 0; i < 8; i++) {
+                        const t = elapsed - 0.2 + i * 0.1;
+                        const alpha = Math.max(0, 0.5 - t * 0.08);
+                        if (alpha <= 0) continue;
+                        const px = cx + Math.sin(i * 2.1) * 26;
+                        const py = cy - 20 - t * 35 - i * 5;
+                        ctx.fillStyle = `rgba(100, 100, 100, ${alpha})`;
+                        ctx.beginPath(); ctx.arc(px, py, 12 + i * 3, 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+            }
+        }
+
+        function draw(now) {
+            ctx.fillStyle = '#3f7840';
+            ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = '#2e5a2e';
+            for (let p of patches) {
+                if (!isVisible(p.x, p.y, 120)) continue;
+                ctx.beginPath(); ctx.ellipse(p.x - camera.x, p.y - camera.y, p.rx, p.ry, 0, 0, Math.PI * 2); ctx.fill();
+            }
+            for (let b of grassBlades) {
+                if (!isVisible(b.x, b.y, 20)) continue;
+                const tipX = b.x + Math.sin(b.angle) * b.length;
+                const tipY = b.y - Math.cos(b.angle) * b.length;
+                const green = Math.floor(b.shade);
+                ctx.strokeStyle = `rgb(40, ${green}, 40)`;
+                ctx.lineWidth = b.thickness;
+                ctx.lineCap = 'round';
+                ctx.beginPath(); ctx.moveTo(b.x - camera.x, b.y - camera.y); ctx.lineTo(tipX - camera.x, tipY - camera.y); ctx.stroke();
+                if (b.shade > 100) {
+                    ctx.strokeStyle = `rgba(210, 255, 180, 0.25)`;
+                    ctx.lineWidth = b.thickness * 0.6;
+                    ctx.beginPath();
+                    ctx.moveTo(b.x - camera.x, b.y - camera.y);
+                    ctx.lineTo((tipX * 0.9 + b.x * 0.1) - camera.x, (tipY * 0.9 + b.y * 0.1) - camera.y);
+                    ctx.stroke();
+                }
+            }
+            for (let f of tinyFlowers) {
+                if (!isVisible(f.x, f.y, 10)) continue;
+                ctx.beginPath(); ctx.arc(f.x - camera.x, f.y - camera.y, f.size, 0, 2 * Math.PI);
+                ctx.fillStyle = f.color;
+                ctx.shadowColor = '#b0d080';
+                ctx.shadowBlur = 8;
+                ctx.fill();
+            }
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            drawSeamlessRoad();
+            drawGiveWayMarkings();
+            drawCar(carA);
+            drawCar(carB);
+            if (mode === 'grass') {
+                for (let i = 0; i < extraCars.length; i++) { drawCar(extraCars[i]); }
+            }
+            if (mode === 'fourway' || mode === 'giveway') {
+                drawCar(carC);
+                drawCar(carD);
+            }
+            if (topSuccessionActive) {
+                drawTopSuccessionCars();
+            }
+            drawCrashEffect(now);
+            drawFourWayCrashEffect(now);
+            drawGiveWayMessage(now);
+            drawTrafficLights();
+            drawTrafficLightMessage(now);
+
+            if (mode === 'grass') {
+                ctx.fillStyle = 'rgba(20, 20, 20, 0.75)';
+                ctx.strokeStyle = '#e8c84a';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.roundRect(W / 2 - 160, 16, 320, 44, 10); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#f8f8f8';
+                ctx.font = 'bold 15px system-ui, "Segoe UI", Roboto, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('Click to add a road', W / 2, 38);
+                ctx.textAlign = 'start';
+                ctx.textBaseline = 'alphabetic';
+            }
+
+            ctx.strokeStyle = 'rgba(20, 40, 20, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(1, 1, W - 2, H - 2);
+        }
+
+        function gameLoop(now) {
+            updateCamera();
+            updateCars();
+            draw(now);
+            requestAnimationFrame(gameLoop);
+        }
+
+        setTimeout(() => canvas.focus(), 50);
+        startGrassMode();
+        requestAnimationFrame(gameLoop);
+    })();
+</script>
+</body>
+</html>
