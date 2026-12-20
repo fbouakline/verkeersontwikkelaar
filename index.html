@@ -551,9 +551,8 @@
         let successionStartedWithReappearance = false;
         let redBlueDrivingUp = false;
 
-        // ---- After traffic lights: red/blue drive away, top succession stops ----
+        // ---- After traffic lights ----
         let redBlueDriveAwayAfterLights = false;
-        // The red/blue cars drive to the end of the road (off-screen) and then stay there.
         let redBlueReachedEnd = false;
 
         // ---- Succession of cars from top of intersection (infinite) ----
@@ -564,10 +563,23 @@
         const TOP_SUCCESSION_SPEED = 2.4;
         const TOP_SUCCESSion_START_Y = -CAR_H * 2;
 
-        // After traffic lights: only 3 cars come from the top and stop in a line.
-        const TOP_SUCCESSION_LIMIT = 3;
-        const TOP_SUCCESSION_STOP_Y = ROAD_TOP - CAR_H - 14;
-        const TOP_SUCCESSION_QUEUE_GAP = CAR_H + 14;
+        // After traffic lights: only 1 car comes from the top and drives through.
+        const TOP_SUCCESSION_LIMIT = 1;
+
+        // Extra clearance required after the top car has COMPLETELY cleared the intersection.
+        const TOP_CAR_CLEARANCE_MARGIN = 200;
+
+        // The top succession car is drawn rotated 90° (facing down the vertical road).
+        // For angle = PI/2, its visual extents in world coordinates are:
+        //   visual top    = car.y - (CAR_W - CAR_H) / 2 = car.y - 22
+        //   visual bottom = car.y + (CAR_W + CAR_H) / 2 = car.y + 56
+        // "Completely passed the intersection" means the visual TOP is below ROAD_BOTTOM,
+        // i.e. nothing of the car overlaps the intersection vertically.
+        const TOP_CAR_VISUAL_TOP_OFFSET = (CAR_W - CAR_H) / 2;
+
+        // Track whether the last top car has COMPLETELY passed the intersection (+ margin).
+        let lastTopCarPassed = false;
+        let lightsActiveTopCar = null;
 
         function spawnTopSuccessionCar(index) {
             const colorSet = EXTRA_CAR_COLORS[index % EXTRA_CAR_COLORS.length];
@@ -592,6 +604,8 @@
             topSuccessionCars = [];
             topSuccessionIndex = 0;
             topSuccessionActive = false;
+            lastTopCarPassed = false;
+            lightsActiveTopCar = null;
         }
         initTopSuccession();
 
@@ -600,54 +614,45 @@
             topSuccessionActive = true;
             topSuccessionIndex = 0;
             topSuccessionCars = [];
+            lastTopCarPassed = false;
+            lightsActiveTopCar = null;
         }
 
         function updateTopSuccession() {
             if (!topSuccessionActive) return;
 
-            // When traffic lights are active, only allow TOP_SUCCESSION_LIMIT cars
-            // and make them queue up one behind the other.
+            // When traffic lights are active: lock onto the car currently crossing/approaching
+            // the intersection and keep all active cars moving. Only flip lastTopCarPassed
+            // once that tracked car's visual top is completely below ROAD_BOTTOM + margin.
             if (trafficLightsEnabled) {
-                // Ensure we have just the 3 cars in the pool (no infinite spawning).
-                while (topSuccessionCars.length < TOP_SUCCESSION_LIMIT) {
-                    topSuccessionCars.push(spawnTopSuccessionCar(topSuccessionCars.length));
-                }
-
-                // Collect active cars, sort front-most first.
-                const active = [];
-                for (let i = 0; i < topSuccessionCars.length; i++) {
-                    if (topSuccessionCars[i].active) active.push(topSuccessionCars[i]);
-                }
-                active.sort((a, b) => a.y - b.y);
-
-                // Assign each active car to a slot (front car = slot 0).
-                for (let i = 0; i < active.length; i++) {
-                    const car = active[i];
-                    const slotY = TOP_SUCCESSION_STOP_Y - i * TOP_SUCCESSION_QUEUE_GAP;
-                    if (car.y < slotY) {
-                        car.y += TOP_SUCCESSION_SPEED;
-                        if (car.y > slotY) car.y = slotY;
-                    } else {
-                        car.y = slotY;
+                // Only let the single car that has already crossed/entered the intersection pass.
+                // Cars that have not yet reached the intersection stop at the red light (above ROAD_TOP).
+                if (lightsActiveTopCar) {
+                    lightsActiveTopCar.y += TOP_SUCCESSION_SPEED;
+                    const visualTop = lightsActiveTopCar.y - TOP_CAR_VISUAL_TOP_OFFSET;
+                    if (visualTop > ROAD_BOTTOM + TOP_CAR_CLEARANCE_MARGIN) {
+                        lastTopCarPassed = true;
                     }
+                } else {
+                    // No car was inside the intersection when the lights turned on,
+                    // so the red and blue cars don't need to wait.
+                    lastTopCarPassed = true;
                 }
 
-                // Activate the next car when the previous one has reached its slot.
-                // Never activate more than TOP_SUCCESSION_LIMIT cars.
-                if (topSuccessionIndex < TOP_SUCCESSION_LIMIT) {
-                    const nextCar = topSuccessionCars[topSuccessionIndex];
-                    if (nextCar && !nextCar.active) {
-                        const activeCount = active.length;
-                        if (activeCount === 0) {
-                            nextCar.active = true;
-                            topSuccessionIndex++;
-                        } else {
-                            const prevActive = active[activeCount - 1];
-                            const prevSlotY = TOP_SUCCESSION_STOP_Y - (activeCount - 1) * TOP_SUCCESSION_QUEUE_GAP;
-                            if (prevActive.y <= prevSlotY + 2) {
-                                nextCar.active = true;
-                                topSuccessionIndex++;
-                            }
+                const stopVisualBottom = ROAD_TOP - 22; // Stop line above the intersection red light
+                for (let i = 0; i < topSuccessionCars.length; i++) {
+                    const car = topSuccessionCars[i];
+                    if (!car.active || car === lightsActiveTopCar) continue;
+                    const visualTop = car.y - TOP_CAR_VISUAL_TOP_OFFSET;
+                    const visualBottom = car.y + (CAR_W + CAR_H) / 2;
+                    if (visualTop > ROAD_BOTTOM) {
+                        // Already completely past the intersection — keep driving away
+                        car.y += TOP_SUCCESSION_SPEED;
+                    } else if (visualBottom < stopVisualBottom) {
+                        // Still approaching the red light — move up to the stop line and wait
+                        car.y += TOP_SUCCESSION_SPEED;
+                        if (car.y + (CAR_W + CAR_H) / 2 > stopVisualBottom) {
+                            car.y = stopVisualBottom - (CAR_W + CAR_H) / 2;
                         }
                     }
                 }
@@ -796,6 +801,8 @@
             redBlueDrivingUp = false;
             redBlueDriveAwayAfterLights = false;
             redBlueReachedEnd = false;
+            lastTopCarPassed = false;
+            lightsActiveTopCar = null;
             carC.x = INTERSECTION_X - CAR_W / 2;
             carC.y = -300;
             carC.angle = Math.PI / 2;
@@ -971,6 +978,8 @@
                             redBlueDrivingUp = false;
                             redBlueDriveAwayAfterLights = false;
                             redBlueReachedEnd = false;
+                            lastTopCarPassed = false;
+                            lightsActiveTopCar = null;
                             carA.x = INTERSECTION_LEFT - 400;
                             carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
                             carA.dir = 1;
@@ -1002,6 +1011,22 @@
                             trafficLightMessageUntil = performance.now() + 7000;
                             redBlueDriveAwayAfterLights = true;
                             redBlueReachedEnd = false;
+                            lastTopCarPassed = false;
+
+                            // Pick the active top car that is currently inside or just entering the intersection
+                            lightsActiveTopCar = null;
+                            for (let i = 0; i < topSuccessionCars.length; i++) {
+                                const car = topSuccessionCars[i];
+                                if (!car.active) continue;
+                                const visualTop = car.y - TOP_CAR_VISUAL_TOP_OFFSET;
+                                const visualBottom = car.y + (CAR_W + CAR_H) / 2;
+                                if (visualBottom >= ROAD_TOP && visualTop <= ROAD_BOTTOM) {
+                                    lightsActiveTopCar = car;
+                                    break;
+                                }
+                            }
+                            // Only wait for a car that has actually started crossing the intersection.
+                            // If none is inside the intersection, lightsActiveTopCar stays null and red/blue go immediately.
                         }
                     };
                 }
@@ -1553,9 +1578,19 @@
                 const redStopX = INTERSECTION_LEFT - GIVE_WAY_LINE_OFFSET - CAR_W;
                 const blueStopX = INTERSECTION_RIGHT + GIVE_WAY_LINE_OFFSET;
 
-                // After traffic lights are added, the red and blue cars drive all the way
-                // to the end of the road (off-screen) and then stay there.
-                if (redBlueDriveAwayAfterLights && !redBlueReachedEnd) {
+                // Red and blue wait at the give-way markings until the top-succession
+                // car has COMPLETELY passed the intersection (its visual top is below
+                // ROAD_BOTTOM) plus TOP_CAR_CLEARANCE_MARGIN.
+                if (redBlueDriveAwayAfterLights && !lastTopCarPassed) {
+                    carA.x = redStopX;
+                    carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+                    carA.dir = 1;
+                    carA.angle = 0;
+                    carB.x = blueStopX;
+                    carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
+                    carB.dir = -1;
+                    carB.angle = 0;
+                } else if (redBlueDriveAwayAfterLights && lastTopCarPassed && !redBlueReachedEnd) {
                     carA.x += CAR_SPEED;
                     carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
                     carA.dir = 1;
@@ -1564,12 +1599,10 @@
                     carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
                     carB.dir = -1;
                     carB.angle = 0;
-                    // Stop when both have gone past the end of the road.
                     if (carA.x > WORLD_W + CAR_W && carB.x < -CAR_W) {
                         redBlueReachedEnd = true;
                     }
                 } else {
-                    // Parked off-screen at the end of the road.
                     carA.x = WORLD_W + CAR_W;
                     carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
                     carA.dir = 1;
