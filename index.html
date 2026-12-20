@@ -640,21 +640,34 @@
                 }
 
                 const stopVisualBottom = ROAD_TOP - 22; // Stop line above the intersection red light
+                const queueGap = 18; // Space between queued cars
+                // Collect waiting cars (still above the red light), ordered front-to-back (largest y first)
+                const waitingCars = [];
                 for (let i = 0; i < topSuccessionCars.length; i++) {
                     const car = topSuccessionCars[i];
                     if (!car.active || car === lightsActiveTopCar) continue;
                     const visualTop = car.y - TOP_CAR_VISUAL_TOP_OFFSET;
-                    const visualBottom = car.y + (CAR_W + CAR_H) / 2;
                     if (visualTop > ROAD_BOTTOM) {
                         // Already completely past the intersection — keep driving away
                         car.y += TOP_SUCCESSION_SPEED;
-                    } else if (visualBottom < stopVisualBottom) {
-                        // Still approaching the red light — move up to the stop line and wait
+                    } else {
+                        waitingCars.push(car);
+                    }
+                }
+                waitingCars.sort((a, b) => b.y - a.y);
+
+                let limitVisualBottom = stopVisualBottom;
+                for (let i = 0; i < waitingCars.length; i++) {
+                    const car = waitingCars[i];
+                    const visualBottom = car.y + (CAR_W + CAR_H) / 2;
+                    if (visualBottom < limitVisualBottom) {
                         car.y += TOP_SUCCESSION_SPEED;
-                        if (car.y + (CAR_W + CAR_H) / 2 > stopVisualBottom) {
-                            car.y = stopVisualBottom - (CAR_W + CAR_H) / 2;
+                        if (car.y + (CAR_W + CAR_H) / 2 > limitVisualBottom) {
+                            car.y = limitVisualBottom - (CAR_W + CAR_H) / 2;
                         }
                     }
+                    // The next car behind must stop behind this car's visual top
+                    limitVisualBottom = (car.y - TOP_CAR_VISUAL_TOP_OFFSET) - queueGap;
                 }
                 return;
             }
