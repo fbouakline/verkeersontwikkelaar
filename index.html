@@ -34,8 +34,7 @@
 <div class="game-container" id="gameContainer">
     <canvas id="gameCanvas" width="800" height="600"></canvas>
     <div class="info">
-        <div class="badge">grass</div>
-        <div class="badge">click for options</div>
+        <div class="badge" id="optionsBadge">voeg een weg toe</div>
         <div class="badge"><kbd>←↑↓→</kbd> pan view</div>
         <div class="badge" id="musicBadge" title="Toggle driveway music">🎵 music: on</div>
     </div>
@@ -390,6 +389,8 @@
         const DASH_PERIOD = DASH_LEN + DASH_GAP;
 
         const CAR_W = 78, CAR_H = 34;
+        // Cars coming from the top hug the grass (left) side of the vertical road
+        const TOP_CAR_OFFSET = 29;
         const CAR_SPEED = 1.6;
         const BLUE_SPEED = CAR_SPEED * 1.3;
         const GREEN_CRASH_SPEED = CAR_SPEED;
@@ -443,7 +444,7 @@
         let carBState = 'drive';
         let turnProgress = 0;
         const TURN_DURATION = 70;
-        const RED_TURN_DURATION = 42;
+        const RED_TURN_DURATION = 26;
 
         function bezier(t, p0, p1, p2) {
             const u = 1 - t;
@@ -467,9 +468,9 @@
             turnPath.push({ x, y, angle: rawAngle });
         }
 
-        const redTurnStart = { x: INTERSECTION_LEFT - CAR_W / 2, y: LANE_LOWER_CENTER_Y };
+        const redTurnStart = { x: INTERSECTION_LEFT, y: LANE_LOWER_CENTER_Y };
         const redTurnEnd = { x: SIDE_LANE_LEFT_X, y: ROAD_Y + 40 };
-        const redTurnControl = { x: INTERSECTION_LEFT + 30, y: LANE_LOWER_CENTER_Y + 40 };
+        const redTurnControl = { x: SIDE_LANE_LEFT_X, y: LANE_LOWER_CENTER_Y };
 
         const redTurnPath = [];
         for (let i = 0; i <= TURN_SAMPLES; i++) {
@@ -501,7 +502,7 @@
         const carB = { x: WORLD_W / 2 + 300 - CAR_W, y: LANE_UPPER_CENTER_Y - CAR_H / 2, w: CAR_W, h: CAR_H, dir: -1, color: '#3d7fd9', colorDark: '#2a5fa8', colorLight: '#7ab0ff', glass: '#bfe0ff', angle: 0, lightColor: '#fffbe0', lightGlow: '#fff3a0' };
 
         const carC = { x: INTERSECTION_X - CAR_W / 2, y: -300, w: CAR_W, h: CAR_H, dir: 1, color: '#3fa65a', colorDark: '#2a7a3f', colorLight: '#7ad98f', glass: '#bfe0ff', angle: Math.PI / 2, lightColor: '#fffbe0', lightGlow: '#fff3a0' };
-        const carD = { x: INTERSECTION_X - CAR_W / 2, y: WORLD_H + 300, w: CAR_W, h: CAR_H, dir: 1, color: '#e0a83a', colorDark: '#b07c26', colorLight: '#ffcf7a', glass: '#bfe0ff', angle: Math.PI / 2, lightColor: '#e0ffff', lightGlow: '#7ff0ff' };
+        const carD = { x: INTERSECTION_X - CAR_W / 2, y: WORLD_H + 300, w: CAR_W, h: CAR_H, dir: -1, color: '#e0a83a', colorDark: '#b07c26', colorLight: '#ffcf7a', glass: '#bfe0ff', angle: Math.PI / 2, lightColor: '#e0ffff', lightGlow: '#7ff0ff' };
 
         let crashed = false;
         let crashTime = 0;
@@ -554,6 +555,11 @@
         // ---- After traffic lights ----
         let redBlueDriveAwayAfterLights = false;
         let redBlueReachedEnd = false;
+        let blueRoundState = 'none'; // 'none' | 'driving' | 'done' (blue does its U-turn around the roundabout)
+        let blueRoundPath = [];
+        let blueRoundS = 0;
+        let blueRoundTotal = 0;
+        let blueUturnState = 'none'; // 'none' | 'driving' | 'stopped' (blue comes back after the traffic lights)
 
         // ---- Succession of cars from top of intersection (infinite) ----
         let topSuccessionActive = false;
@@ -584,7 +590,7 @@
         function spawnTopSuccessionCar(index) {
             const colorSet = EXTRA_CAR_COLORS[index % EXTRA_CAR_COLORS.length];
             return {
-                x: INTERSECTION_X - CAR_W / 2 - 10,
+                x: INTERSECTION_X - CAR_W / 2 - TOP_CAR_OFFSET,
                 y: TOP_SUCCESSion_START_Y - index * TOP_SUCCESSION_SPACING,
                 w: CAR_W,
                 h: CAR_H,
@@ -769,7 +775,7 @@
         //  MODE SETUP
         // ============================================================
         function intersectionVisible() {
-            return mode === 'intersection' || mode === 'yield' || mode === 'doubleturn' || mode === 'postcrash' || mode === 'fourway' || mode === 'giveway' || mode === 'trafficlights';
+            return mode === 'intersection' || mode === 'yield' || mode === 'doubleturn' || mode === 'postcrash' || mode === 'fourway' || mode === 'giveway' || mode === 'trafficlights' || mode === 'roundabout';
         }
 
         function resetCars() {
@@ -814,9 +820,11 @@
             redBlueDrivingUp = false;
             redBlueDriveAwayAfterLights = false;
             redBlueReachedEnd = false;
+            blueUturnState = 'none';
+            blueRoundState = 'none';
             lastTopCarPassed = false;
             lightsActiveTopCar = null;
-            carC.x = INTERSECTION_X - CAR_W / 2;
+            carC.x = INTERSECTION_X - CAR_W / 2 - TOP_CAR_OFFSET;
             carC.y = -300;
             carC.angle = Math.PI / 2;
             carD.x = INTERSECTION_X - CAR_W / 2;
@@ -883,7 +891,7 @@
                 ec.turnTimer = 0;
                 ec.dir = 1;
             }
-            carC.x = INTERSECTION_X - CAR_W / 2;
+            carC.x = INTERSECTION_X - CAR_W / 2 - TOP_CAR_OFFSET;
             carC.y = -300;
             carC.angle = Math.PI / 2;
             carD.x = INTERSECTION_X - CAR_W / 2;
@@ -991,6 +999,7 @@
                             redBlueDrivingUp = false;
                             redBlueDriveAwayAfterLights = false;
                             redBlueReachedEnd = false;
+                            blueUturnState = 'none';
                             lastTopCarPassed = false;
                             lightsActiveTopCar = null;
                             carA.x = INTERSECTION_LEFT - 400;
@@ -1001,7 +1010,7 @@
                             carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
                             carB.dir = -1;
                             carB.angle = 0;
-                            carC.x = INTERSECTION_X - CAR_W / 2 - 30;
+                            carC.x = INTERSECTION_X - CAR_W / 2 - TOP_CAR_OFFSET;
                             carC.y = -CAR_H - 200;
                             carC.angle = Math.PI / 2;
                             carD.x = INTERSECTION_X - CAR_W / 2 + 30;
@@ -1046,6 +1055,15 @@
                 return null;
             }
             if (mode === 'trafficlights') {
+                if (blueUturnState === 'stopped') {
+                    return {
+                        text: 'Voeg een rotonde toe',
+                        action: () => {
+                            sfxIntersectionAdd();
+                            startRoundabout();
+                        }
+                    };
+                }
                 return null;
             }
             return null;
@@ -1110,6 +1128,7 @@
         });
 
         const musicBadge = document.getElementById('musicBadge');
+        const optionsBadge = document.getElementById('optionsBadge');
         function updateMusicBadge() {
             musicBadge.textContent = '🎵 music: ' + (musicEnabled ? 'on' : 'off');
         }
@@ -1180,7 +1199,107 @@
             car.dir = (Math.cos(car.wanderAngle) >= 0) ? 1 : -1;
         }
 
+        // ============================================================
+        //  ROUNDABOUT
+        // ============================================================
+        const ROUNDABOUT_R_OUT = 85.5;
+        const ROUNDABOUT_R_IN = 36;
+
+        function startRoundabout() {
+            mode = 'roundabout';
+            roadVisible = true;
+            trafficLightsEnabled = false;
+            topSuccessionActive = false;
+            trafficLightMessage = 'Bestuurders die een rotonde oprijden, moeten het verkeer op de rotonde voor laten gaan.';
+            trafficLightMessageUntil = performance.now() + 7000;
+            carA.x = WORLD_W + CAR_W;
+            carA.dir = 1;
+            carA.angle = 0;
+            buildBlueRoundaboutPath();
+            blueRoundS = 0;
+            blueRoundState = 'driving';
+            sfxTurn();
+        }
+
+        function buildBlueRoundaboutPath() {
+            const cx = INTERSECTION_X, cy = ROAD_Y;
+            const yU = LANE_UPPER_CENTER_Y, yL = LANE_LOWER_CENTER_Y;
+            const r = (ROUNDABOUT_R_OUT + ROUNDABOUT_R_IN) / 2;
+            const dU = cy - yU, dL = yL - cy;
+            const phi0 = Math.asin(Math.min(0.99, dU / r));
+            const phi1 = Math.PI * 2 - Math.asin(Math.min(0.99, dL / r));
+            const pts = [];
+            // straight in along the upper lane, from where the car is waiting
+            pts.push({ x: carB.x + CAR_W / 2, y: yU });
+            pts.push({ x: cx + r * Math.cos(phi0) + 40, y: yU });
+            // counter-clockwise around the island (seen from above)
+            const steps = 90;
+            for (let i = 0; i <= steps; i++) {
+                const phi = phi0 + (phi1 - phi0) * (i / steps);
+                pts.push({ x: cx + r * Math.cos(phi), y: cy - r * Math.sin(phi) });
+            }
+            // out along the lower lane and away to the right
+            pts.push({ x: cx + r * Math.cos(phi1) + 60, y: yL });
+            pts.push({ x: WORLD_W + CAR_W + 80, y: yL });
+            let total = 0;
+            pts[0].d = 0;
+            for (let i = 1; i < pts.length; i++) {
+                total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+                pts[i].d = total;
+            }
+            blueRoundPath = pts;
+            blueRoundTotal = total;
+        }
+
+        function blueRoundPos(sd) {
+            const pts = blueRoundPath;
+            const d = Math.max(0, Math.min(blueRoundTotal, sd));
+            let i = 1;
+            while (i < pts.length - 1 && pts[i].d < d) i++;
+            const a = pts[i - 1], b = pts[i];
+            const seg = b.d - a.d || 1;
+            const t = (d - a.d) / seg;
+            return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        }
+
+        function updateRoundabout() {
+            carA.x = WORLD_W + CAR_W;
+            carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
+            carA.dir = 1;
+            carA.angle = 0;
+            if (blueRoundState === 'driving') {
+                blueRoundS += BLUE_SPEED;
+                const p = blueRoundPos(blueRoundS);
+                const p0 = blueRoundPos(blueRoundS - 6);
+                const p1 = blueRoundPos(blueRoundS + 22);
+                let h = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+                carB.x = p.x - CAR_W / 2;
+                carB.y = p.y - CAR_H / 2;
+                if (Math.cos(h) < 0) {
+                    // heading left: draw the mirrored sprite so the car's roof stays up
+                    carB.dir = -1;
+                    carB.turnMirror = true;
+                    h += Math.PI;
+                } else {
+                    carB.dir = 1;
+                    carB.turnMirror = false;
+                }
+                while (h > Math.PI) h -= Math.PI * 2;
+                while (h < -Math.PI) h += Math.PI * 2;
+                carB.angle = h;
+                if (blueRoundS >= blueRoundTotal) {
+                    blueRoundState = 'done';
+                }
+            } else if (blueRoundState === 'done') {
+                carB.x = WORLD_W + CAR_W * 2;
+                carB.dir = 1;
+                carB.angle = 0;
+                carB.turnMirror = false;
+            }
+        }
+
         function updateCars() {
+            if (mode === 'roundabout') { updateRoundabout(); return; }
             if (mode === 'grass') {
                 const redWander = {
                     get x() { return carA.x; }, set x(v) { carA.x = v; },
@@ -1252,8 +1371,8 @@
                     const s = samplePath(turnPath, turnProgress, -1);
                     carB.x = s.x - CAR_W / 2;
                     carB.y = s.y - CAR_H / 2;
-                    carB.angle = s.angle;
-                    if (turnProgress >= 1) { carBState = 'down'; carB.angle = Math.PI / 2; carB.x = turnEnd.x - CAR_W / 2; carB.y = turnEnd.y - CAR_H / 2; }
+                    carB.angle = s.angle; carB.dir = -1; carB.turnMirror = true;
+                    if (turnProgress >= 1) { carBState = 'down'; carB.angle = Math.PI / 2; carB.dir = 0; carB.turnMirror = false; carB.x = turnEnd.x - CAR_W / 2; carB.y = turnEnd.y - CAR_H / 2; }
                 } else if (carBState === 'down') {
                     carB.y += BLUE_SPEED * 1.2;
                     if (overlap(carA, carB)) {
@@ -1297,11 +1416,11 @@
 
                 if (redState === 'drive') {
                     carA.x += CAR_SPEED;
-                    if (carA.x + CAR_W / 2 >= redTurnStart.x + CAR_W / 2) {
+                    const turnTriggerX = redTurnStart.x - CAR_W / 2;
+                    if (carA.x >= turnTriggerX) {
                         redState = 'turn';
                         redTurnProgress = 0;
-                        carA.x = redTurnStart.x - CAR_W / 2;
-                        carA.y = redTurnStart.y - CAR_H / 2;
+                        carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
                         sfxTurn();
                     }
                 } else if (redState === 'turn') {
@@ -1346,10 +1465,10 @@
                     const s = samplePath(blueLeftPath, blueTurnProgress, -1);
                     carB.x = s.x - CAR_W / 2;
                     carB.y = s.y - CAR_H / 2;
-                    carB.angle = s.angle;
+                    carB.angle = s.angle; carB.dir = -1; carB.turnMirror = true;
                     if (blueTurnProgress >= 1) {
                         blueDoubleState = 'down';
-                        carB.angle = Math.PI / 2;
+                        carB.angle = Math.PI / 2; carB.dir = 0; carB.turnMirror = false;
                         carB.x = blueLeftTurnEnd.x - CAR_W / 2;
                         carB.y = blueLeftTurnEnd.y - CAR_H / 2;
                     }
@@ -1373,11 +1492,11 @@
                 if (postCrashPhase === 'redTurning') {
                     if (redState === 'drive') {
                         carA.x += CAR_SPEED;
-                        if (carA.x + CAR_W / 2 >= redTurnStart.x + CAR_W / 2) {
+                        const turnTriggerX = redTurnStart.x - CAR_W / 2;
+                        if (carA.x >= turnTriggerX) {
                             redState = 'turn';
                             postCrashRedTurnProgress = 0;
-                            carA.x = redTurnStart.x - CAR_W / 2;
-                            carA.y = redTurnStart.y - CAR_H / 2;
+                            carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
                             sfxTurn();
                         }
                     } else if (redState === 'turn') {
@@ -1437,10 +1556,10 @@
                     const s = samplePath(blueLeftPath, postCrashBlueTurnProgress, -1);
                     carB.x = s.x - CAR_W / 2;
                     carB.y = s.y - CAR_H / 2;
-                    carB.angle = s.angle;
+                    carB.angle = s.angle; carB.dir = -1; carB.turnMirror = true;
                     if (postCrashBlueTurnProgress >= 1) {
                         postCrashPhase = 'blueDown';
-                        carB.angle = Math.PI / 2;
+                        carB.angle = Math.PI / 2; carB.dir = 0; carB.turnMirror = false;
                         carB.x = blueLeftTurnEnd.x - CAR_W / 2;
                         carB.y = blueLeftTurnEnd.y - CAR_H / 2;
                     }
@@ -1620,10 +1739,27 @@
                     carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
                     carA.dir = 1;
                     carA.angle = 0;
-                    carB.x = -CAR_W;
                     carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
                     carB.dir = -1;
                     carB.angle = 0;
+                    if (redBlueReachedEnd) {
+                        // Blue reappears from the right, drives back to the intersection area and stops to think about a U-turn
+                        const blueReturnStartX = INTERSECTION_RIGHT + 600;
+                        const blueReturnStopX = INTERSECTION_RIGHT + GIVE_WAY_LINE_OFFSET + 4;
+                        if (blueUturnState === 'none') {
+                            carB.x = blueReturnStartX;
+                            blueUturnState = 'driving';
+                        }
+                        if (blueUturnState === 'driving') {
+                            carB.x -= BLUE_SPEED;
+                            if (carB.x <= blueReturnStopX) {
+                                carB.x = blueReturnStopX;
+                                blueUturnState = 'stopped';
+                            }
+                        }
+                    } else {
+                        carB.x = -CAR_W;
+                    }
                 }
 
                 if (!topSuccessionActive) {
@@ -1647,7 +1783,7 @@
             carB.y = LANE_UPPER_CENTER_Y - CAR_H / 2;
             carB.dir = -1;
             carB.angle = 0;
-            carC.x = INTERSECTION_X - CAR_W / 2 - 30;
+            carC.x = INTERSECTION_X - CAR_W / 2 - TOP_CAR_OFFSET;
             carC.y = -CAR_H - 100;
             carC.angle = Math.PI / 2;
             carD.x = INTERSECTION_X - CAR_W / 2 + 30;
@@ -1774,8 +1910,47 @@
             }
         }
 
+        function drawRoundabout() {
+            if (mode !== 'roundabout') return;
+            const cx = INTERSECTION_X - camera.x;
+            const cy = ROAD_Y - camera.y;
+            const rOut = ROUNDABOUT_R_OUT, rIn = ROUNDABOUT_R_IN;
+            if (cx + rOut < 0 || cx - rOut > W || cy + rOut < 0 || cy - rOut > H) return;
+            // asphalt ring, same gradient as the road so there is no seam
+            const grad = ctx.createLinearGradient(0, ROAD_TOP - camera.y, 0, ROAD_BOTTOM - camera.y);
+            grad.addColorStop(0, '#4a4a4a');
+            grad.addColorStop(0.5, '#5a5a5a');
+            grad.addColorStop(1, '#4a4a4a');
+            ctx.fillStyle = grad;
+            ctx.beginPath(); ctx.arc(cx, cy, rOut, 0, Math.PI * 2); ctx.fill();
+            // rounded road edges in the four corners
+            ctx.strokeStyle = 'rgba(230, 230, 230, 0.75)';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'butt';
+            const edgeR = rOut - 8;
+            const a1 = Math.asin(52 / edgeR), a2 = Math.PI / 2 - a1;
+            for (let q = 0; q < 4; q++) {
+                const base = q * Math.PI / 2;
+                ctx.beginPath(); ctx.arc(cx, cy, edgeR, base + Math.min(a1, a2) - 0.02, base + Math.max(a1, a2) + 0.02); ctx.stroke();
+            }
+            // central island
+            ctx.fillStyle = '#d6d6d6';
+            ctx.beginPath(); ctx.arc(cx, cy, rIn + 4, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#3f7840';
+            ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#2e5a2e';
+            ctx.beginPath(); ctx.arc(cx - 4, cy + 3, rIn - 12, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#4f9150';
+            ctx.beginPath(); ctx.arc(cx + 10, cy - 9, 9, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(cx - 13, cy - 4, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(cx + 3, cy + 14, 7, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(cx, cy, rIn + 5, 0, Math.PI * 2); ctx.stroke();
+        }
+
         function drawGiveWayMarkings() {
-            if (mode !== 'giveway' && mode !== 'trafficlights') return;
+            if (mode !== 'giveway' && mode !== 'trafficlights' && mode !== 'roundabout') return;
             const redLineX = INTERSECTION_LEFT - GIVE_WAY_LINE_OFFSET - camera.x;
             const blueLineX = INTERSECTION_RIGHT + GIVE_WAY_LINE_OFFSET - camera.x;
             const centerScreenY = ROAD_Y - camera.y;
@@ -1876,7 +2051,11 @@
             const w = car.w;
             const h = car.h;
             if (sx + w < -60 || sx > W + 60 || sy + h < -60 || sy > H + 60) return;
-            const isRight = car.dir >= 0;
+            if (!car.angle) car.turnMirror = false;
+            // While turning, keep the car facing the way it was heading even if a crash zeroes its dir
+            if (car.dir !== 0) car.lastDir = car.dir;
+            // A stopped (dir 0) car on a straight road keeps facing the way it was driving
+            const isRight = car.turnMirror ? false : (car.dir !== 0 ? car.dir > 0 : (!car.angle ? (car.lastDir === undefined || car.lastDir > 0) : true));
             const body = car.color;
             const bodyDark = car.colorDark;
             const bodyLight = car.colorLight;
@@ -1948,15 +2127,6 @@
             else { ctx.beginPath(); ctx.ellipse(sx + w - 6, headY, 4, 3, 0, 0, Math.PI * 2); ctx.fill(); }
             ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
             ctx.beginPath(); ctx.roundRect(sx + w * 0.5 - 6, sy + h * 0.35, 12, 3, 2); ctx.fill();
-            ctx.fillStyle = bodyDark;
-            if (isRight) { ctx.beginPath(); ctx.roundRect(sx + cabinX + cabinW + 2, cabinY + 8, 6, 5, 2); ctx.fill(); }
-            else { ctx.beginPath(); ctx.roundRect(sx + cabinX - 8, cabinY + 8, 6, 5, 2); ctx.fill(); }
-            ctx.strokeStyle = '#444444';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            if (isRight) { ctx.moveTo(sx + cabinX + cabinW * 0.25, cabinY); ctx.lineTo(sx + cabinX + cabinW * 0.15, cabinY - 10); }
-            else { ctx.moveTo(sx + cabinX + cabinW * 0.75, cabinY); ctx.lineTo(sx + cabinX + cabinW * 0.85, cabinY - 10); }
-            ctx.stroke();
             if (angle !== 0) ctx.restore();
         }
 
@@ -2040,7 +2210,65 @@
             }
         }
 
+        function drawBlueThoughtBubble() {
+            const uTurnThought = (mode === 'trafficlights' && blueUturnState === 'stopped');
+            if (mode !== 'lanes' && !uTurnThought) return;
+            const bx = (carB.x + carB.w / 2) - camera.x;
+            const by = carB.y - camera.y - 54;
+            if (bx < -80 || bx > W + 80 || by < -80 || by > H + 80) return;
+
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#1f3b5c';
+            ctx.lineWidth = 2;
+
+            // Main cloud-like thought bubble
+            ctx.beginPath();
+            ctx.ellipse(bx, by, 26, 18, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#1f3b5c';
+            ctx.strokeStyle = '#1f3b5c';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            if (uTurnThought) {
+                // U-turn arrow: up on the right, around the top, down on the left
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(bx + 8, by + 9);
+                ctx.lineTo(bx + 8, by - 3);
+                ctx.arc(bx, by - 3, 8, 0, Math.PI, true);
+                ctx.lineTo(bx - 8, by + 3);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(bx - 14, by + 2);
+                ctx.lineTo(bx - 8, by + 10);
+                ctx.lineTo(bx - 2, by + 2);
+                ctx.closePath();
+                ctx.fill();
+            } else {
+                // Downward arrow inside the thought bubble
+                ctx.beginPath();
+                ctx.moveTo(bx, by - 9);
+                ctx.lineTo(bx, by + 6);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(bx - 6, by + 2);
+                ctx.lineTo(bx, by + 10);
+                ctx.lineTo(bx + 6, by + 2);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
         function draw(now) {
+            const optionsText = (mode === 'grass') ? 'voeg een weg toe' : 'klik op de weg om een regel toe te voegen';
+            if (optionsBadge.textContent !== optionsText) optionsBadge.textContent = optionsText;
             ctx.fillStyle = '#3f7840';
             ctx.fillRect(0, 0, W, H);
             ctx.fillStyle = '#2e5a2e';
@@ -2077,9 +2305,11 @@
             ctx.shadowColor = 'transparent';
             ctx.shadowBlur = 0;
             drawSeamlessRoad();
+            drawRoundabout();
             drawGiveWayMarkings();
             drawCar(carA);
             drawCar(carB);
+            drawBlueThoughtBubble();
             if (mode === 'grass') {
                 for (let i = 0; i < extraCars.length; i++) { drawCar(extraCars[i]); }
             }
