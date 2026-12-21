@@ -822,6 +822,8 @@
             redBlueReachedEnd = false;
             blueUturnState = 'none';
             blueRoundState = 'none';
+            rcState = 'none';
+            rcMarkings = false;
             lastTopCarPassed = false;
             lightsActiveTopCar = null;
             carC.x = INTERSECTION_X - CAR_W / 2 - TOP_CAR_OFFSET;
@@ -1054,6 +1056,24 @@
                 }
                 return null;
             }
+            if (mode === 'roundabout') {
+                if (rcState === 'crashed' && !rcMarkings && performance.now() - rcCrashTime > 1200) {
+                    return {
+                        text: 'Breng haaientanden aan voor het verkeer dat de rotonde oprijdt.',
+                        action: () => {
+                            sfxGiveWayMessage();
+                            rcMarkings = true;
+                            giveWayMessage = 'Haaientanden hebben de volgende betekenis: de bestuurders moeten voorrang verlenen aan bestuurders op de kruisende weg.';
+                            giveWayMessageUntil = performance.now() + 6000;
+                            rcState = 'wait';
+                            rcTimer = 0;
+                            carB.x = WORLD_W + CAR_W * 2;
+                            carC.y = -300;
+                        }
+                    };
+                }
+                return null;
+            }
             if (mode === 'trafficlights') {
                 if (blueUturnState === 'stopped') {
                     return {
@@ -1207,6 +1227,8 @@
 
         function startRoundabout() {
             mode = 'roundabout';
+            rcState = 'none';
+            rcMarkings = false;
             roadVisible = true;
             trafficLightsEnabled = false;
             topSuccessionActive = false;
@@ -1262,6 +1284,240 @@
             return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
         }
 
+        // ---- Final scene: blue and green both reappear, enter the roundabout and collide ----
+        let rcState = 'none';
+        let rcMarkings = false;   // give-way markings on the top/bottom approach of the roundabout
+        const RC_HOLD_FRAMES = 35; // green keeps waiting this long after blue has cleared the entry
+        let rcTimer = 0;
+        let rcBlue = null, rcGreen = null;
+        let rcCrashTime = 0;
+        let rcImpact = { x: 0, y: 0 };
+        const RC_BLUE_SPEED = 2.5;
+        const RC_GREEN_SPEED = 1.9;
+        const RC_GREEN_LEAD_FRAMES = 14;   // green reaches the entry just before blue (tweak for timing)
+        const RC_GREEN_RUNUP = 360;        // px green drives before it reaches the ring
+        const RC_WAIT_FRAMES = 60;
+        const RC_LINE_TOP_Y = ROAD_Y - ROUNDABOUT_R_OUT - 30;    // give-way line on the top approach
+        const RC_LINE_BOTTOM_Y = ROAD_Y + ROUNDABOUT_R_OUT + 30; // give-way line on the bottom approach
+
+        function wrapAngle(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+
+        function finishPath(pts) {
+            let total = 0;
+            pts[0].d = 0;
+            for (let i = 1; i < pts.length; i++) {
+                total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+                pts[i].d = total;
+            }
+            return total;
+        }
+
+        function polyPos(pts, total, sd) {
+            const d = Math.max(0, Math.min(total, sd));
+            let i = 1;
+            while (i < pts.length - 1 && pts[i].d < d) i++;
+            const a = pts[i - 1], b = pts[i];
+            const t = (d - a.d) / ((b.d - a.d) || 1);
+            return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        }
+
+        function pathHeading(st) {
+            const d0 = Math.max(0, st.s - 6);
+            const p0 = polyPos(st.pts, st.total, d0);
+            const p1 = polyPos(st.pts, st.total, d0 + 28);
+            return Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        }
+
+        function setCarPose(car, cx, cy, h) {
+            car.x = cx - CAR_W / 2;
+            car.y = cy - CAR_H / 2;
+            let hh = h;
+            if (Math.cos(h) < 0) { car.dir = -1; car.turnMirror = true; hh = h + Math.PI; }
+            else { car.dir = 1; car.turnMirror = false; }
+            car.angle = wrapAngle(hh);
+        }
+
+        function buildRoundCrash() {
+            const cx = INTERSECTION_X, cy = ROAD_Y;
+            const r = (ROUNDABOUT_R_OUT + ROUNDABOUT_R_IN) / 2;
+            const yU = LANE_UPPER_CENTER_Y, yL = LANE_LOWER_CENTER_Y;
+            const phi0 = Math.asin(Math.min(0.99, (cy - yU) / r));
+            const phi1 = Math.PI * 2 - Math.asin(Math.min(0.99, (yL - cy) / r));
+            const gx = INTERSECTION_X - TOP_CAR_OFFSET;
+            const phiG = Math.acos((gx - cx) / r);
+            const mergeY = cy - r * Math.sin(phiG);
+            const steps = 60;
+            const gp = [{ x: gx, y: mergeY - RC_GREEN_RUNUP }, { x: gx, y: mergeY }];
+            const bp = [];
+            const bx0 = cx + r * Math.cos(phi0);
+            const arcLen = r * (phiG - phi0);
+
+            if (!rcMarkings) {
+                const phiEnd = phiG + 1.4;
+                for (let i = 1; i <= steps; i++) {
+                    const phi = phiG + (phiEnd - phiG) * (i / steps);
+                    gp.push({ x: cx + r * Math.cos(phi), y: cy - r * Math.sin(phi) });
+                }
+                const Lb = RC_BLUE_SPEED * (RC_GREEN_RUNUP / RC_GREEN_SPEED + RC_GREEN_LEAD_FRAMES);
+                const straight = Math.max(80, Lb - arcLen);
+                bp.push({ x: bx0 + straight, y: yU }, { x: bx0, y: yU });
+                for (let i = 1; i <= steps; i++) {
+                    const phi = phi0 + (phiEnd - phi0) * (i / steps);
+                    bp.push({ x: cx + r * Math.cos(phi), y: cy - r * Math.sin(phi) });
+                }
+                rcBlue = { pts: bp, total: finishPath(bp), s: 0, hs: Math.PI, vx: 0, vy: 0, w: 0, cx: 0, cy: 0 };
+                rcGreen = { pts: gp, total: finishPath(gp), s: 0, hs: Math.PI / 2, vx: 0, vy: 0, w: 0, cx: 0, cy: 0 };
+                return;
+            }
+
+            // ---- with give-way markings: blue arrives first, green waits behind the markings ----
+            const phiExitG = Math.PI * 2 - phiG;
+            for (let i = 1; i <= steps; i++) {
+                const phi = phiG + (phiExitG - phiG) * (i / steps);
+                gp.push({ x: cx + r * Math.cos(phi), y: cy - r * Math.sin(phi) });
+            }
+            gp.push({ x: gx, y: cy + r * Math.sin(phiG) + 60 });
+            gp.push({ x: gx, y: cy + 800 });
+
+            const straight = 480; // starts off-screen to the right
+            bp.push({ x: bx0 + straight, y: yU }, { x: bx0, y: yU });
+            for (let i = 1; i <= steps; i++) {
+                const phi = phi0 + (phi1 - phi0) * (i / steps);
+                bp.push({ x: cx + r * Math.cos(phi), y: cy - r * Math.sin(phi) });
+            }
+            bp.push({ x: cx + r * Math.cos(phi1) + 60, y: yL });
+            bp.push({ x: WORLD_W + CAR_W + 80, y: yL });
+
+            const stopCY = RC_LINE_TOP_Y - CAR_W / 2 - 6;
+            const stopS = RC_GREEN_RUNUP - (mergeY - stopCY);
+            const blueMergeS = straight + arcLen;
+            const tBlueMerge = blueMergeS / RC_BLUE_SPEED;
+            const tGreenStop = stopS / RC_GREEN_SPEED + 12;
+            const delay = Math.max(0, tBlueMerge + 10 - tGreenStop); // blue arrives ~10 frames before green
+            rcBlue = { pts: bp, total: finishPath(bp), s: 0, hs: Math.PI, vx: 0, vy: 0, w: 0, cx: 0, cy: 0, mergeS: blueMergeS };
+            rcGreen = { pts: gp, total: finishPath(gp), s: -delay * RC_GREEN_SPEED, hs: Math.PI / 2, vx: 0, vy: 0, w: 0, cx: 0, cy: 0,
+                        stopS: stopS, phase: 'approach', speed: RC_GREEN_SPEED, hold: 0 };
+        }
+
+        function carCorners(cx, cy, h) {
+            const hw = 37, hh = 15;
+            const c = Math.cos(h), s = Math.sin(h);
+            const pts = [];
+            for (const [ux, uy] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+                pts.push({ x: cx + ux * c - uy * s, y: cy + ux * s + uy * c });
+            }
+            return pts;
+        }
+
+        function satOverlap(a, b) {
+            for (const poly of [a, b]) {
+                for (let i = 0; i < 4; i++) {
+                    const p1 = poly[i], p2 = poly[(i + 1) % 4];
+                    const nx = -(p2.y - p1.y), ny = p2.x - p1.x;
+                    let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+                    for (const p of a) { const d = p.x * nx + p.y * ny; minA = Math.min(minA, d); maxA = Math.max(maxA, d); }
+                    for (const p of b) { const d = p.x * nx + p.y * ny; minB = Math.min(minB, d); maxB = Math.max(maxB, d); }
+                    if (maxA < minB || maxB < minA) return false;
+                }
+            }
+            return true;
+        }
+
+        function updateRoundCrash() {
+            carA.x = WORLD_W + CAR_W;
+            if (rcState === 'wait') {
+                carB.x = WORLD_W + CAR_W * 2; carB.dir = 1; carB.angle = 0; carB.turnMirror = false;
+                rcTimer++;
+                if (rcTimer >= RC_WAIT_FRAMES) { buildRoundCrash(); rcState = 'run'; }
+                return;
+            }
+            if (rcState === 'run') {
+                rcBlue.s += RC_BLUE_SPEED;
+                if (rcMarkings) {
+                    const g = rcGreen;
+                    if (g.phase === 'approach') {
+                        const dist = g.stopS - g.s;
+                        g.speed = Math.min(RC_GREEN_SPEED, 0.25 + Math.max(0, dist) * 0.04);
+                        g.s += g.speed;
+                        if (g.stopS - g.s <= 0.4 && g.s > 0) { g.s = g.stopS; g.speed = 0; g.phase = 'wait'; g.hold = 0; }
+                    } else if (g.phase === 'wait') {
+                        if (rcBlue.s > rcBlue.mergeS + 55) g.hold++;
+                        if (g.hold > RC_HOLD_FRAMES) g.phase = 'go';
+                    } else {
+                        g.speed = Math.min(RC_GREEN_SPEED, g.speed + 0.04);
+                        g.s += g.speed;
+                    }
+                } else {
+                    rcGreen.s += RC_GREEN_SPEED;
+                }
+                for (const [st, car] of [[rcBlue, carB], [rcGreen, carC]]) {
+                    const p = polyPos(st.pts, st.total, st.s);
+                    st.cx = p.x; st.cy = p.y;
+                    st.hs += wrapAngle(pathHeading(st) - st.hs) * 0.18;
+                    setCarPose(car, st.cx, st.cy, st.hs);
+                }
+                if (rcMarkings) {
+                    if (rcBlue.s >= rcBlue.total && rcGreen.s >= rcGreen.total) rcState = 'passed';
+                    return;
+                }
+                if (satOverlap(carCorners(rcBlue.cx, rcBlue.cy, rcBlue.hs), carCorners(rcGreen.cx, rcGreen.cy, rcGreen.hs))) {
+                    rcState = 'crashed';
+                    rcCrashTime = performance.now();
+                    rcImpact = { x: (rcBlue.cx + rcGreen.cx) / 2, y: (rcBlue.cy + rcGreen.cy) / 2 };
+                    const vb = { x: Math.cos(rcBlue.hs) * RC_BLUE_SPEED, y: Math.sin(rcBlue.hs) * RC_BLUE_SPEED };
+                    const vg = { x: Math.cos(rcGreen.hs) * RC_GREEN_SPEED, y: Math.sin(rcGreen.hs) * RC_GREEN_SPEED };
+                    let nx = rcBlue.cx - rcGreen.cx, ny = rcBlue.cy - rcGreen.cy;
+                    const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+                    rcBlue.vx = 0.30 * vb.x + 0.40 * vg.x + nx * 0.5;
+                    rcBlue.vy = 0.30 * vb.y + 0.40 * vg.y + ny * 0.5;
+                    rcGreen.vx = 0.30 * vg.x + 0.40 * vb.x - nx * 0.5;
+                    rcGreen.vy = 0.30 * vg.y + 0.40 * vb.y - ny * 0.5;
+                    rcBlue.w = 0.05;
+                    rcGreen.w = -0.065;
+                    sfxBigCrash();
+                }
+                return;
+            }
+            if (rcState === 'crashed') {
+                for (const [st, car] of [[rcBlue, carB], [rcGreen, carC]]) {
+                    st.cx += st.vx; st.cy += st.vy;
+                    st.hs += st.w;
+                    st.vx *= 0.93; st.vy *= 0.93; st.w *= 0.94;
+                    setCarPose(car, st.cx, st.cy, st.hs);
+                }
+            }
+        }
+
+        function drawRoundCrashEffect(now) {
+            if (rcState !== 'crashed') return;
+            const elapsed = (now - rcCrashTime) / 1000;
+            const cx = rcImpact.x - camera.x, cy = rcImpact.y - camera.y;
+            const ringProgress = Math.min(elapsed / 0.7, 1);
+            if (ringProgress < 1) {
+                ctx.strokeStyle = `rgba(255, 120, 80, ${1 - ringProgress})`;
+                ctx.lineWidth = 5 * (1 - ringProgress) + 2;
+                ctx.beginPath(); ctx.arc(cx, cy, 15 + ringProgress * 100, 0, Math.PI * 2); ctx.stroke();
+            }
+            if (elapsed < 0.8) {
+                for (let i = 0; i < 30; i++) {
+                    const angle = (i / 30) * Math.PI * 2 + elapsed * 4;
+                    const dist = 20 + elapsed * 130 + (i % 4) * 10;
+                    const alpha = Math.max(0, 1 - elapsed * 1.8);
+                    ctx.fillStyle = `rgba(255, ${150 + (i % 80)}, 50, ${alpha})`;
+                    ctx.beginPath(); ctx.arc(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist * 0.7, 4 + (i % 3) * 2, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+            if (elapsed > 0.2) {
+                for (let i = 0; i < 8; i++) {
+                    const t = elapsed - 0.2 + i * 0.1;
+                    const alpha = Math.max(0, 0.5 - t * 0.08);
+                    if (alpha <= 0) continue;
+                    ctx.fillStyle = `rgba(100, 100, 100, ${alpha})`;
+                    ctx.beginPath(); ctx.arc(cx + Math.sin(i * 2.1) * 26, cy - 20 - t * 35 - i * 5, 12 + i * 3, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+        }
+
         function updateRoundabout() {
             carA.x = WORLD_W + CAR_W;
             carA.y = LANE_LOWER_CENTER_Y - CAR_H / 2;
@@ -1291,10 +1547,8 @@
                     blueRoundState = 'done';
                 }
             } else if (blueRoundState === 'done') {
-                carB.x = WORLD_W + CAR_W * 2;
-                carB.dir = 1;
-                carB.angle = 0;
-                carB.turnMirror = false;
+                if (rcState === 'none') { rcState = 'wait'; rcTimer = 0; }
+                updateRoundCrash();
             }
         }
 
@@ -1949,6 +2203,58 @@
             ctx.beginPath(); ctx.arc(cx, cy, rIn + 5, 0, Math.PI * 2); ctx.stroke();
         }
 
+        function drawPriorityDiamond(wx, wy) {
+            const sx = wx - camera.x;
+            const sy = wy - camera.y;
+            if (sx < -60 || sx > W + 60 || sy < -80 || sy > H + 60) return;
+            ctx.save();
+            ctx.fillStyle = '#8a8a8a';
+            ctx.fillRect(sx - 2, sy, 4, 34);
+            ctx.fillStyle = '#5a5a5a';
+            ctx.fillRect(sx + 1, sy, 1.5, 34);
+            ctx.fillStyle = 'rgba(0,0,0,0.25)';
+            ctx.beginPath(); ctx.ellipse(sx, sy + 34, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.translate(sx, sy - 6);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = '#111';
+            ctx.beginPath(); ctx.roundRect(-17, -17, 34, 34, 4); ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.roundRect(-16, -16, 32, 32, 3); ctx.fill();
+            ctx.fillStyle = '#f5c400';
+            ctx.beginPath(); ctx.roundRect(-11.5, -11.5, 23, 23, 2); ctx.fill();
+            ctx.restore();
+        }
+
+        function drawPriorityRoadSigns() {
+            drawPriorityDiamond(INTERSECTION_LEFT - 26, ROAD_TOP - 52);
+            drawPriorityDiamond(INTERSECTION_RIGHT + 26, ROAD_BOTTOM + 22);
+        }
+
+        function drawRoundaboutTeeth() {
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            const teeth = 4;
+            // top approach: left half of the vertical road (cars driving down), points up toward the traffic
+            const topY = RC_LINE_TOP_Y - camera.y;
+            const x0 = INTERSECTION_LEFT + 8 - camera.x, x1 = INTERSECTION_X - 4 - camera.x;
+            ctx.beginPath(); ctx.moveTo(x0, topY); ctx.lineTo(x1, topY); ctx.stroke();
+            let step = (x1 - x0) / teeth;
+            for (let i = 0; i < teeth; i++) {
+                const a0 = x0 + i * step, a1 = a0 + step * 0.75, am = (a0 + a1) / 2;
+                ctx.beginPath(); ctx.moveTo(a0, topY + 8); ctx.lineTo(am, topY); ctx.lineTo(a1, topY + 8); ctx.closePath(); ctx.fill();
+            }
+            // bottom approach: right half of the vertical road (cars driving up), points down toward the traffic
+            const botY = RC_LINE_BOTTOM_Y - camera.y;
+            const y0 = INTERSECTION_X + 4 - camera.x, y1 = INTERSECTION_RIGHT - 8 - camera.x;
+            ctx.beginPath(); ctx.moveTo(y0, botY); ctx.lineTo(y1, botY); ctx.stroke();
+            step = (y1 - y0) / teeth;
+            for (let i = 0; i < teeth; i++) {
+                const a0 = y0 + i * step, a1 = a0 + step * 0.75, am = (a0 + a1) / 2;
+                ctx.beginPath(); ctx.moveTo(a0, botY - 8); ctx.lineTo(am, botY); ctx.lineTo(a1, botY - 8); ctx.closePath(); ctx.fill();
+            }
+        }
+
         function drawGiveWayMarkings() {
             if (mode !== 'giveway' && mode !== 'trafficlights' && mode !== 'roundabout') return;
             const redLineX = INTERSECTION_LEFT - GIVE_WAY_LINE_OFFSET - camera.x;
@@ -1969,7 +2275,7 @@
                     const y0 = laneTop + i * step;
                     const y1 = y0 + step * 0.75;
                     const ym = (y0 + y1) / 2;
-                    ctx.beginPath(); ctx.moveTo(redLineX + 12, y0); ctx.lineTo(redLineX, ym); ctx.lineTo(redLineX + 12, y1); ctx.closePath(); ctx.fill();
+                    ctx.beginPath(); ctx.moveTo(redLineX + 8, y0); ctx.lineTo(redLineX, ym); ctx.lineTo(redLineX + 8, y1); ctx.closePath(); ctx.fill();
                 }
             }
             if (blueLineX >= -20 && blueLineX <= W + 20) {
@@ -1982,9 +2288,11 @@
                     const y0 = laneTop + i * step;
                     const y1 = y0 + step * 0.75;
                     const ym = (y0 + y1) / 2;
-                    ctx.beginPath(); ctx.moveTo(blueLineX - 12, y0); ctx.lineTo(blueLineX, ym); ctx.lineTo(blueLineX - 12, y1); ctx.closePath(); ctx.fill();
+                    ctx.beginPath(); ctx.moveTo(blueLineX - 8, y0); ctx.lineTo(blueLineX, ym); ctx.lineTo(blueLineX - 8, y1); ctx.closePath(); ctx.fill();
                 }
             }
+            if (mode === 'giveway') drawPriorityRoadSigns();
+            if (mode === 'roundabout' && rcMarkings) drawRoundaboutTeeth();
         }
 
         function drawGiveWayMessage(now) {
@@ -2222,11 +2530,15 @@
             ctx.strokeStyle = '#1f3b5c';
             ctx.lineWidth = 2;
 
-            // Main cloud-like thought bubble
-            ctx.beginPath();
-            ctx.ellipse(bx, by, 26, 18, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+            // Cloud-shaped thought bubble with two small trailing bubbles toward the car
+            const puffs = [[-17, 3, 10], [-10, -8, 11], [4, -11, 12], [16, -4, 11], [18, 7, 9], [6, 12, 11], [-8, 12, 10], [0, 0, 15]];
+            const tail = [[-5, 28, 6], [-9, 40, 3.5]];
+            const all = puffs.concat(tail);
+            ctx.fillStyle = '#1f3b5c';
+            for (const [dx, dy, rr] of all) { ctx.beginPath(); ctx.arc(bx + dx, by + dy, rr + 2, 0, Math.PI * 2); ctx.fill(); }
+            ctx.fillStyle = '#ffffff';
+            for (const [dx, dy, rr] of all) { ctx.beginPath(); ctx.arc(bx + dx, by + dy, rr, 0, Math.PI * 2); ctx.fill(); }
+            ctx.fillStyle = '#1f3b5c';
 
             ctx.fillStyle = '#1f3b5c';
             ctx.strokeStyle = '#1f3b5c';
@@ -2313,7 +2625,7 @@
             if (mode === 'grass') {
                 for (let i = 0; i < extraCars.length; i++) { drawCar(extraCars[i]); }
             }
-            if (mode === 'fourway' || mode === 'giveway') {
+            if (mode === 'fourway' || mode === 'giveway' || (mode === 'roundabout' && (rcState === 'run' || rcState === 'crashed'))) {
                 drawCar(carC);
                 drawCar(carD);
             }
@@ -2322,6 +2634,7 @@
             }
             drawCrashEffect(now);
             drawFourWayCrashEffect(now);
+            drawRoundCrashEffect(now);
             drawGiveWayMessage(now);
             drawTrafficLights();
             drawTrafficLightMessage(now);
